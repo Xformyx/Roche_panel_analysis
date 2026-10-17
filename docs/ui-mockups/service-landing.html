@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Roche Panel Analysis</title>
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --primary:#2563EB;--primary-dark:#1D4ED8;--primary-light:#DBEAFE;
+  --bg:#F1F5F9;--card:#FFFFFF;--sidebar:#1E293B;--sidebar-hover:#334155;
+  --text:#1E293B;--text-light:#64748B;--text-muted:#94A3B8;
+  --border:#E2E8F0;
+  --green:#10B981;--green-bg:#D1FAE5;--red:#EF4444;--red-bg:#FEE2E2;
+  --radius:8px;--radius-lg:12px;
+  --shadow:0 1px 3px rgba(0,0,0,.1),0 1px 2px rgba(0,0,0,.06);
+  --font:'Apple SD Gothic Neo','Malgun Gothic',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+}
+html,body{height:100%}
+body{font-family:var(--font);background:var(--bg);color:var(--text);display:flex;min-height:100vh}
+button,input{font-family:inherit}
+button{cursor:pointer}
+.sidebar{width:240px;background:var(--sidebar);color:#fff;display:flex;flex-direction:column;height:100vh;position:fixed;left:0;top:0}
+.sidebar-logo{padding:22px 20px;border-bottom:1px solid rgba(255,255,255,.08);font-weight:700}
+.nav{flex:1;padding:12px 0}
+.nav-item{display:flex;align-items:center;gap:12px;padding:12px 20px;color:#94A3B8;border-left:3px solid transparent;font-size:.9rem}
+.nav-item.active{background:rgba(37,99,235,.18);color:#fff;border-left-color:var(--primary)}
+.side-foot{padding:16px 20px;border-top:1px solid rgba(255,255,255,.08);text-align:center;color:rgba(255,255,255,.4);font-size:.7rem}
+.main{margin-left:240px;flex:1;display:flex;flex-direction:column;height:100vh;min-width:0}
+.topbar{background:#fff;border-bottom:1px solid var(--border);padding:14px 28px;display:flex;align-items:center;justify-content:space-between}
+.crumb{display:flex;gap:8px;font-size:.9rem;color:var(--text-light)}
+.crumb b{color:var(--text);font-weight:600}
+.top-right{display:flex;align-items:center;gap:12px;color:var(--text-muted);font-size:.8rem}
+.content{flex:1;overflow:auto;padding:24px 28px}
+.section{background:#fff;border-radius:var(--radius-lg);box-shadow:var(--shadow);overflow:hidden}
+.svc-wrap{padding:16px;background:#fff}
+.svc-row{display:flex;gap:14px;align-items:stretch}
+.svc-btn{
+  flex:1;aspect-ratio:1;min-width:0;
+  display:flex;flex-direction:column;padding:0;overflow:hidden;
+  border:none;border-radius:14px;color:#fff;text-align:left;
+}
+.svc-btn.on{outline:3px solid #0F172A;outline-offset:3px}
+.svc-name{
+  flex:1;display:flex;align-items:center;justify-content:center;
+  padding:16px 14px;font-size:1.2rem;font-weight:700;letter-spacing:-.02em;text-align:center;line-height:1.25;
+}
+.svc-foot{
+  display:flex;flex-direction:column;gap:4px;
+  background:rgba(0,0,0,.22);padding:12px 14px 14px;
+  font-size:.74rem;line-height:1.45;font-weight:500;
+}
+.svc-foot .meta{opacity:.92}
+.filter-bar{display:flex;align-items:center;gap:8px;padding:14px 16px;flex-wrap:wrap}
+.filter-btn{background:#F8FAFC;border:1px solid var(--border);border-radius:999px;padding:6px 12px;font-size:.8rem;color:var(--text-light)}
+.filter-btn.active{background:var(--primary-light);color:var(--primary-dark);border-color:#BFDBFE;font-weight:650}
+.spacer{flex:1}
+.create{background:var(--primary);color:#fff;border:none;border-radius:8px;padding:8px 14px;font-weight:650}
+.search{margin:0 16px 12px;width:calc(100% - 32px);border:1px solid var(--border);border-radius:8px;padding:8px 12px}
+table{width:100%;border-collapse:collapse}
+th,td{padding:11px 14px;text-align:left;font-size:.84rem;white-space:nowrap}
+th{font-size:.72rem;letter-spacing:.04em;text-transform:uppercase;color:var(--text-light);border-bottom:2px solid var(--border);background:#fff}
+td{border-bottom:1px solid var(--border)}
+tbody tr:hover{background:#F8FAFC}
+.badge{display:inline-block;border-radius:999px;padding:2px 8px;font-size:.72rem;font-weight:700;background:var(--green-bg);color:#047857}
+.ops{color:var(--text-muted);letter-spacing:.15em}
+</style>
+</head>
+<body>
+<aside class="sidebar">
+  <div class="sidebar-logo">Roche Panel<br>Analysis</div>
+  <nav class="nav">
+    <div class="nav-item">대시보드</div>
+    <div class="nav-item active">오더 관리</div>
+    <div class="nav-item">사용자 관리</div>
+    <div class="nav-item">설정</div>
+  </nav>
+  <div class="side-foot">Ver.1.5.0<br>LeaninBio</div>
+</aside>
+<div class="main">
+  <div class="topbar">
+    <div class="crumb"><span>홈</span><span>›</span><b>오더 관리</b></div>
+    <div class="top-right"><span>Administrator · admin</span><span>로그아웃</span><span id="clock"></span></div>
+  </div>
+  <div class="content">
+    <div class="section">
+      <div class="svc-wrap">
+        <div class="svc-row" id="svcRow"></div>
+      </div>
+      <div class="filter-bar">
+        <button class="filter-btn active">전체</button>
+        <button class="filter-btn">등록</button>
+        <button class="filter-btn">실행 중</button>
+        <button class="filter-btn">완료</button>
+        <button class="filter-btn">실패</button>
+        <button class="filter-btn">취소</button>
+        <div class="spacer"></div>
+        <button class="create">+ 오더 생성</button>
+      </div>
+      <input class="search" placeholder="검색 (오더명, 환자이름, 샘플이름, 차트번호)" readonly>
+      <div style="overflow:auto">
+        <table>
+          <thead>
+            <tr>
+              <th>오더명</th><th>환자</th><th>샘플</th><th>차트번호</th><th>상태</th><th>오더생성일시</th><th>결과생성일시</th><th>결과</th><th>작업</th>
+            </tr>
+          </thead>
+          <tbody id="body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+const services = [
+  {id:"lymph", name:"Lymphoma", color:"#2563EB", desc:"NHL 체세포 변이", meta:"min AF 0.5% · hg19 · UMI"},
+  {id:"mrd", name:"Lymphoma MRD", color:"#0F766E", desc:"추적 검체, 잔존 질환", meta:"min AF 0.1% · hg19 · UMI"},
+  {id:"brca", name:"BRCA", color:"#7C3AED", desc:"BRCA1/2 생식세포", meta:"min AF 20% · hg38"},
+  {id:"hered", name:"Hereditary Diseases", color:"#C2410C", desc:"유전질환 패널", meta:"min AF 20% · hg38"}
+];
+const orders = {
+  lymph: [
+    ["LYM-DNA-2026-002-389868-LMH_S15_L001.hg38_primary","-","LYM-DNA-2026-002-389868-LMH_S15_L001","-","08/26 13:33","10/06 23:02"],
+    ["LYM-DNA-2026-002-389868-LMH_S15_L001.hg38","-","LYM-DNA-2026-002-389868-LMH_S15_L001","-","08/26 09:43","10/06 23:04"],
+    ["26NHL901-02_78-260721-0002_T_hg19","-","26NHL901-02_78-260721-0002_T","-","08/07 21:59","08/08 01:07"]
+  ],
+  mrd: [
+    ["26NHL901-02-FU1","김OO","26NHL901-02_FU","A-10221","09/02 11:20","09/02 16:40"],
+    ["26NHL860-01-FU2","최OO","26NHL860-01_FU","A-09014","10/15 08:03","—"]
+  ],
+  brca: [
+    ["BRCA-260811-03","정OO","BRCA-03_N","B-44102","08/11 14:22","08/11 18:05"]
+  ],
+  hered: [
+    ["HD-260901-01","한OO","HD-01_N","H-22018","09/01 16:48","09/01 21:10"]
+  ]
+};
+let selected = "lymph";
+function render(){
+  document.getElementById("svcRow").innerHTML = services.map(s =>
+    `<button class="svc-btn ${s.id===selected?"on":""}" style="background:${s.color}" onclick="pick('${s.id}')">
+      <span class="svc-name">${s.name}</span>
+      <span class="svc-foot"><span>${s.desc}</span><span class="meta">${s.meta}</span></span>
+    </button>`
+  ).join("");
+  const rows = orders[selected] || [];
+  document.getElementById("body").innerHTML = rows.map(o =>
+    `<tr><td>${o[0]}</td><td>${o[1]}</td><td>${o[2]}</td><td>${o[3]}</td><td><span class="badge">완료</span></td><td>${o[4]}</td><td>${o[5]}</td><td>⬇</td><td class="ops">▶ ↻ ✕</td></tr>`
+  ).join("");
+}
+function pick(id){ selected = id; render(); }
+document.getElementById("clock").textContent = "2026. 10. 15. (목) 19:00";
+render();
+</script>
+</body>
+</html>
