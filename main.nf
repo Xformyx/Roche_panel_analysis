@@ -58,11 +58,17 @@ workflow {
     def resolved_dbsnp   = params.dbsnp_vcf     ?: genome.dbsnp
     // Capture BED: used for VarDict variant calling (wide region)
     def resolved_bed     = params.target_bed    ?: genome.bed_capture
+    // A custom capture BED defines a custom panel. Its companion defaults must
+    // not silently come from the built-in NHL panel.
+    def custom_capture    = params.target_bed ? true : false
     // Primary BED: used for on-target read counting (strict target region)
-    def resolved_primary = params.primary_bed   ?: (genome.bed_primary ?: resolved_bed)
+    def resolved_primary = params.primary_bed   ?:
+        (custom_capture ? resolved_bed : (genome.bed_primary ?: resolved_bed))
     // Bait interval list: used for HsMetrics BAIT_INTERVALS
-    // Falls back to capture BED (will be converted on the fly) if not available
-    def resolved_bait    = params.bait_intervals ?: (genome.bed_bait   ?: null)
+    // For a custom panel, null intentionally triggers on-the-fly conversion of
+    // its capture BED. Built-in panels may keep their pre-generated bait list.
+    def resolved_bait    = params.bait_intervals ?:
+        (custom_capture ? null : (genome.bed_bait ?: null))
 
     validateParams()
 

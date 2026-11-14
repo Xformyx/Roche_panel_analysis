@@ -32,6 +32,7 @@ services:
       # Input sources (read-only, accessible via /fastq_source and /bed_source)
       - ${FASTQ_HOST_DIR:-./fastq}:/fastq_source:ro
       - ${BED_HOST_DIR:-./bed}:/bed_source:ro
+      - ${BAM_BACKUP_HOST_DIR:-./bam_archive}:/bam_archive
       - ${LIFTOVER_HOST_DIR:-./liftover}:/liftover:ro
       # Docker socket — allows spawning sibling analysis containers
       - /var/run/docker.sock:/var/run/docker.sock
@@ -53,6 +54,7 @@ services:
       - ANALYSIS_IMAGE=roche_nxt_analysis:latest
       - FASTQ_HOST_DIR=${FASTQ_HOST_DIR:-}
       - BED_HOST_DIR=${BED_HOST_DIR:-}
+      - BAM_BACKUP_HOST_DIR=${BAM_BACKUP_HOST_DIR:-}
       - LIFTOVER_CHAIN_HG38_TO_HG19=${LIFTOVER_CHAIN_HG38_TO_HG19:-/liftover/hg38ToHg19.over.chain.gz}
       - MAX_CPUS=${MAX_CPUS:-0}
       - MAX_MEMORY=${MAX_MEMORY:-0}

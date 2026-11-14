@@ -172,7 +172,7 @@ command -v docker &>/dev/null || die "docker 가 설치되지 않았습니다."
 docker compose version &>/dev/null || die "docker compose v2 가 필요합니다."
 
 # ── Step 1: Preflight ─────────────────────────────────────────────────────────
-h "Step 1/7 — Preflight"
+h "Step 1/8 — Preflight"
 
 RUNNING=$(docker ps --filter "name=nxt_" --format "{{.Names}}" 2>/dev/null | wc -l)
 if [[ "$RUNNING" -gt 0 ]]; then
@@ -183,7 +183,7 @@ fi
 ok "Preflight 완료"
 
 # ── Step 2: Backup ───────────────────────────────────────────────────────────
-h "Step 2/7 — 중요 파일 백업"
+h "Step 2/8 — 중요 파일 백업"
 
 BACKUP_DIR="$INSTALL_DIR/backup/full_patch_$(date +%Y%m%d_%H%M%S)"
 if ! mkdir -p "$BACKUP_DIR" 2>/dev/null; then
@@ -206,7 +206,7 @@ for f in ".env" "nextflow.config" "log/orders_nxt.db" "web_ui/orders.db"; do
 done
 
 # ── Step 3: hg19 reference data ──────────────────────────────────────────────
-h "Step 3/7 — hg19 레퍼런스 데이터"
+h "Step 3/8 — hg19 레퍼런스 데이터"
 
 if [[ "$SKIP_HG19" == true ]]; then
     warn "hg19 설치 생략 (--skip-hg19)"
@@ -243,7 +243,7 @@ if [[ -d "$PATCH_DIR/data_overlay" ]]; then
 fi
 
 # ── Step 4: Source update ─────────────────────────────────────────────────────
-h "Step 4/7 — 소스 파일 업데이트"
+h "Step 4/8 — 소스 파일 업데이트"
 
 if [[ "$SKIP_SOURCE" == true ]]; then
     warn "소스 업데이트 생략 (--skip-source)"
@@ -263,8 +263,25 @@ else
     ok "소스 파일 업데이트 완료"
 fi
 
-# ── Step 5: Docker images ─────────────────────────────────────────────────────
-h "Step 5/7 — Docker 이미지 로드"
+# ── Step 5: Database migration ────────────────────────────────────────────────
+h "Step 5/8 — DB 마이그레이션"
+
+DB_PATH="$INSTALL_DIR/log/orders_nxt.db"
+[[ -f "$DB_PATH" ]] || DB_PATH="$INSTALL_DIR/web_ui/orders.db"
+[[ -f "$DB_PATH" ]] || die "주문 DB를 찾을 수 없습니다. 백업을 확인하세요."
+
+MIGRATION_SCRIPT="$INSTALL_DIR/deploy/scripts/migrate_v2_0_0.py"
+[[ -f "$MIGRATION_SCRIPT" ]] || MIGRATION_SCRIPT="$PATCH_DIR/migrate_v2_0_0.py"
+[[ -f "$MIGRATION_SCRIPT" ]] || die "migrate_v2_0_0.py 를 찾을 수 없습니다."
+
+cd "$INSTALL_DIR"
+docker compose -f "$COMPOSE_FILE" stop roche-nxt-web
+info "Web 서비스를 중지하고 DB 스키마를 v2.0.0으로 업데이트합니다."
+python3 "$MIGRATION_SCRIPT" --db "$DB_PATH"
+ok "DB 마이그레이션 완료"
+
+# ── Step 6: Docker images ─────────────────────────────────────────────────────
+h "Step 6/8 — Docker 이미지 로드"
 
 info "Web 이미지: $(basename "$WEB_IMAGE")"
 docker load < "$WEB_IMAGE"
@@ -281,7 +298,7 @@ else
 fi
 
 # ── Step 6: Ownership + .env ──────────────────────────────────────────────────
-h "Step 6/7 — ownership 및 .env"
+h "Step 7/8 — ownership 및 .env"
 
 RUN_UID="$(id -u "$RUN_USER")"
 RUN_GID="$(id -g "$RUN_USER")"
@@ -307,6 +324,9 @@ ok ".env UID/GID → ${RUN_USER} (${RUN_UID}:${RUN_GID})"
 DEFAULT_DATA_DIR="${DATA_DIR:-${INSTALL_DIR}/data}"
 upsert_env "LIFTOVER_HOST_DIR"           "${DEFAULT_DATA_DIR}/liftover"
 upsert_env "LIFTOVER_CHAIN_HG38_TO_HG19" "/liftover/hg38ToHg19.over.chain.gz"
+if ! grep -qE "^BAM_BACKUP_HOST_DIR=" "$INSTALL_DIR/.env" 2>/dev/null; then
+    echo "BAM_BACKUP_HOST_DIR=" >> "$INSTALL_DIR/.env"
+fi
 ok ".env 신규 변수 확인 완료 (LIFTOVER_HOST_DIR 등)"
 
 chown -R "${RUN_UID}:${RUN_GID}" "$INSTALL_DIR"
@@ -323,7 +343,7 @@ if ! id -nG "$RUN_USER" | tr ' ' '\n' | grep -qx docker; then
 fi
 
 # ── Step 7: Restart + verify ──────────────────────────────────────────────────
-h "Step 7/7 — Web 서비스 재시작 및 확인"
+h "Step 8/8 — Web 서비스 재시작 및 확인"
 
 cd "$INSTALL_DIR"
 docker compose -f "$COMPOSE_FILE" up -d --no-deps --force-recreate roche-nxt-web

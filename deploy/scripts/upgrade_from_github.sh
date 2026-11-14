@@ -127,10 +127,11 @@ if ! mkdir -p "$BACKUP_DIR" 2>/dev/null; then
     fi
 fi
 
-for f in "web_ui/orders.db" "web_ui/app.py" ".env" "nextflow.config"; do
+for f in "log/orders_nxt.db" "web_ui/orders.db" "web_ui/app.py" ".env" "nextflow.config"; do
     if [[ -f "$INSTALL_DIR/$f" ]]; then
-        cp "$INSTALL_DIR/$f" "$BACKUP_DIR/$(basename $f)"
-        ok "백업: $f → $BACKUP_DIR/"
+        mkdir -p "$BACKUP_DIR/$(dirname "$f")"
+        cp -p "$INSTALL_DIR/$f" "$BACKUP_DIR/$f"
+        ok "백업: $f"
     fi
 done
 
@@ -149,10 +150,20 @@ fi
 NEW_VER=$(python3 -c "import json; print(json.load(open('web_ui/version.json'))['version'])" 2>/dev/null || echo "unknown")
 info "새 버전: $NEW_VER"
 
-# ── DB 마이그레이션 주의 ─────────────────────────────────────────────────────
-if [[ -f "$BACKUP_DIR/orders.db" ]]; then
-    info "DB 마이그레이션은 web 컨테이너 시작 시 자동으로 수행됩니다."
-fi
+# ── DB 마이그레이션 ──────────────────────────────────────────────────────────
+h "DB 마이그레이션"
+
+DB_PATH="$INSTALL_DIR/log/orders_nxt.db"
+[[ -f "$DB_PATH" ]] || DB_PATH="$INSTALL_DIR/web_ui/orders.db"
+[[ -f "$DB_PATH" ]] || die "주문 DB를 찾을 수 없습니다. 백업을 확인하세요."
+DB_REL="${DB_PATH#${INSTALL_DIR}/}"
+[[ -f "$INSTALL_DIR/deploy/scripts/migrate_v2_0_0.py" ]] \
+    || die "deploy/scripts/migrate_v2_0_0.py 를 찾을 수 없습니다."
+
+docker compose -f "$COMPOSE_FILE" stop roche-nxt-web
+info "Web 서비스를 중지하고 DB 스키마를 v2.0.0으로 업데이트합니다."
+python3 "$INSTALL_DIR/deploy/scripts/migrate_v2_0_0.py" --db "$DB_PATH"
+ok "DB 마이그레이션 완료"
 
 # ── Web 이미지 재빌드 ────────────────────────────────────────────────────────
 h "Web 이미지 재빌드"
@@ -193,4 +204,9 @@ echo "  이전 버전 : $CURRENT_VER"
 echo "  현재 버전 : $NEW_VER"
 echo "  백업 위치 : $BACKUP_DIR"
 echo "  접속 URL  : http://<서버IP>:${WEB_PORT}"
+echo
+echo "  롤백 예시:"
+echo "    docker compose -f ${COMPOSE_FILE} stop roche-nxt-web"
+echo "    cp ${BACKUP_DIR}/${DB_REL} ${DB_PATH}"
+echo "    docker compose -f ${COMPOSE_FILE} up -d roche-nxt-web"
 echo

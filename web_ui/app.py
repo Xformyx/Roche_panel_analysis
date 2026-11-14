@@ -52,6 +52,75 @@ RESULTS_DIR = os.path.join(BASE_DIR, "results")
 LOG_DIR = os.path.join(BASE_DIR, "log")
 DB_FILE = os.path.join(BASE_DIR, "log", "orders_nxt.db")
 
+# Seed data for new installations. Runtime service definitions and presets are
+# database-owned and can be managed through the administrator UI.
+DEFAULT_SERVICE_CATALOG = (
+    {
+        "id": "hematology", "panel_type": "exome", "color": "#EF4444", "icon": "droplet",
+        "name_en": "Hematology", "name_ko": "혈액암",
+        "subtitle_ko": "혈액암 패널",
+        "description_en": "Blood cancer panel for AML, MDS, MPN, ALL and MM",
+        "description_ko": "AML, MDS, MPN, ALL, MM 등 혈액 질환의 변이를 분석합니다.",
+        "meta_en": "", "meta_ko": "",
+    },
+    {
+        "id": "lymphoma", "panel_type": "exome", "color": "#0F9F8F", "icon": "network",
+        "name_en": "Lymphoma", "name_ko": "림프종",
+        "subtitle_ko": "림프종 패널",
+        "description_en": "Somatic, germline and longitudinal cfDNA follow-up analysis",
+        "description_ko": "조직의 Somatic 변이를 분석하고, Germline과 cfDNA를 통한 Longitudinal follow-up 분석을 지원합니다.",
+        "meta_en": "", "meta_ko": "",
+    },
+    {
+        "id": "oncology", "panel_type": "exome", "color": "#7C3AED", "icon": "target",
+        "name_en": "Oncology", "name_ko": "종양",
+        "subtitle_ko": "종양 패널",
+        "description_en": "BRCA genetic testing and other cancer panel analyses",
+        "description_ko": "BRCA 유전자 검사를 통해 변이 여부를 확인합니다.",
+        "meta_en": "", "meta_ko": "",
+    },
+    {
+        "id": "hereditary", "panel_type": "exome", "color": "#D89B24", "icon": "dna",
+        "name_en": "Hereditary", "name_ko": "유전질환",
+        "subtitle_ko": "유전성 질환 패널",
+        "description_en": "Germline variant analysis for hereditary diseases",
+        "description_ko": "Germline 변이를 분석하여 유전성 질환을 확인합니다.",
+        "meta_en": "", "meta_ko": "",
+    },
+    {
+        "id": "rna", "panel_type": "rna", "color": "#0891B2", "icon": "network",
+        "name_en": "RNA 분석", "name_ko": "RNA 분석",
+        "subtitle_ko": "RNAseq 패널",
+        "description_en": "RNA expression and fusion analysis using the RNAseq pipeline",
+        "description_ko": "RNA 발현과 Fusion을 RNAseq 파이프라인으로 분석합니다.",
+        "meta_en": "", "meta_ko": "", "is_active": 0,
+    },
+)
+DEFAULT_SERVICE_IDS = frozenset(service["id"] for service in DEFAULT_SERVICE_CATALOG)
+
+PRESET_DEFAULTS = {
+    "reference": "hg38", "af_threshold": 0.005, "use_umi": True,
+    "bed_file": "", "bed_primary_file": "", "bed_bait_file": "",
+    "seqtk_sample_size": "40000000", "seqtk_seed": "12345",
+    "enable_subsampling": "false", "subsample_threshold_gb": "20",
+    "fastp_options": "-g -W 5 -q 20 -u 40 -x -3 -l 75 -c",
+    "min_reads": "1", "min_base_quality": "20",
+    "max_read_error_rate": "0.025", "max_base_error_rate": "0.1",
+    "max_no_call_fraction": "0.1", "umi_read_structure": "3M3S+T 3M3S+T",
+    "sr_germline_cutoff": "0.005", "sr_min_af": "0.005", "sr_max_af": "0.35",
+    "sr_min_dp": "1000", "sr_min_vd": "15", "sr_min_mq": "55",
+    "sr_min_qual": "45", "sr_min_sbf": "1e-05", "sr_max_nm": "4",
+    "la_reads_threshold": "1000", "la_pvalue_threshold": "0.001",
+    "la_vaf_threshold": "0.1", "la_n_sim": "10000", "la_blist_type": "variant",
+    "rna_star_index": "", "rna_gtf": "", "rna_bed12": "",
+    "rna_fastp_options": "-g -W 5 -q 20 -u 40 -x -3 -l 50 -c",
+    "rna_ctat_lib": "",
+}
+PRESET_CONFIG_KEYS = frozenset(PRESET_DEFAULTS)
+ORDER_PRESET_FIELDS = ("reference", "af_threshold", "use_umi",
+                       "bed_file", "bed_primary_file", "bed_bait_file")
+MAX_CASE_FOLLOWUPS = 3
+
 
 def _legacy_results_root(sample_name):
     """Legacy layout: results/<sample_name>/."""
@@ -98,7 +167,11 @@ def _order_results_root(order, allow_missing=False):
 
 
 def _host_to_work_nxt(host_path):
-    """Map a host path under BASE_DIR to /work_nxt/... container path."""
+    """Map a results or BAM archive host path to its analysis-container path."""
+    archive_root = os.path.realpath(BAM_ARCHIVE_DIR)
+    host_real = os.path.realpath(host_path)
+    if host_real.startswith(archive_root + os.sep):
+        return "/bam_archive/" + os.path.relpath(host_real, archive_root).replace("\\", "/")
     return "/work_nxt/" + os.path.relpath(host_path, BASE_DIR).replace("\\", "/")
 
 
@@ -318,6 +391,12 @@ def _resolve_longitudinal_input_files(bl_order, gm_order):
     if gm_root:
         gm_bam_host = os.path.join(gm_root, "output", "bam", f"{gm_sample}_clipped_sorted.bam")
     if not gm_bam_host or not os.path.isfile(gm_bam_host):
+        published_candidates = _glob_in_order_results(
+            gm_order, os.path.join("output", "bam", f"{gm_sample}_clipped_sorted.bam")
+        )
+        if published_candidates:
+            gm_bam_host = published_candidates[0]
+    if not gm_bam_host or not os.path.isfile(gm_bam_host):
         gm_candidates = glob.glob(
             os.path.join(BASE_DIR, "work", "**", f"{gm_sample}_clipped_sorted.bam"),
             recursive=True,
@@ -348,9 +427,23 @@ def _resolve_longitudinal_input_files(bl_order, gm_order):
 def _glob_in_order_results(order, pattern):
     """glob under the order results root (pattern may include **)."""
     root = _order_results_root(order)
-    if not root:
-        return []
-    return sorted(glob.glob(os.path.join(root, pattern), recursive=True))
+    matches = glob.glob(os.path.join(root, pattern), recursive=True) if root else []
+    if ".bam" in pattern.lower() or ".bai" in pattern.lower():
+        archive_dir = _order_archive_dir(order)
+        if archive_dir:
+            matches.extend(glob.glob(os.path.join(archive_dir, pattern), recursive=True))
+    return sorted(set(matches))
+
+
+def _order_archive_dir(order):
+    rel = str((order or {}).get("bam_archive_path") or "").strip()
+    if not rel:
+        return ""
+    root = os.path.realpath(BAM_ARCHIVE_DIR)
+    candidate = os.path.realpath(os.path.join(root, rel))
+    if candidate == root or not candidate.startswith(root + os.sep):
+        return ""
+    return candidate
 
 
 def _find_sample_results_roots(sample_name):
@@ -433,6 +526,8 @@ APP_VERSION = _load_app_version()
 
 HOST_DIR = os.environ.get("HOST_DIR", "/home/ken/Roche_nxt")
 ANALYSIS_IMAGE = os.environ.get("ANALYSIS_IMAGE", "roche_nxt_analysis:latest")
+BAM_ARCHIVE_DIR = "/bam_archive"
+BAM_BACKUP_HOST_DIR = os.environ.get("BAM_BACKUP_HOST_DIR", "").strip()
 LIFTOVER_CHAIN_HG38_TO_HG19 = os.environ.get(
     "LIFTOVER_CHAIN_HG38_TO_HG19",
     "/liftover/hg38ToHg19.over.chain.gz",
@@ -507,7 +602,7 @@ def _require_auth():
         return None
     if ep in ("index", "favicon", "api_explorer"):
         return None
-    if ep == "auth_me":
+    if ep in ("auth_me", "api_version"):
         return None
     if ep == "auth_login" and request.method == "POST":
         return None
@@ -574,6 +669,53 @@ def init_db():
         key   TEXT PRIMARY KEY,
         value TEXT
     );
+    CREATE TABLE IF NOT EXISTS services (
+        id                    TEXT PRIMARY KEY,
+        name_en               TEXT NOT NULL,
+        name_ko               TEXT DEFAULT '',
+        subtitle_ko           TEXT DEFAULT '',
+        description_en        TEXT DEFAULT '',
+        description_ko        TEXT DEFAULT '',
+        color                 TEXT DEFAULT '#2563EB',
+        icon                  TEXT DEFAULT 'target',
+        panel_type            TEXT NOT NULL DEFAULT 'exome',
+        workflow_type         TEXT NOT NULL DEFAULT 'exome',
+        supports_longitudinal INTEGER NOT NULL DEFAULT 0,
+        is_active             INTEGER NOT NULL DEFAULT 1,
+        display_order         INTEGER NOT NULL DEFAULT 0,
+        created_at            TEXT NOT NULL,
+        updated_at            TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS service_presets (
+        id          TEXT PRIMARY KEY,
+        service_id  TEXT NOT NULL,
+        name        TEXT NOT NULL,
+        is_default  INTEGER NOT NULL DEFAULT 0,
+        config_json TEXT NOT NULL,
+        created_at  TEXT NOT NULL,
+        updated_at  TEXT NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_service_presets_name
+        ON service_presets(service_id, name);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_service_presets_default
+        ON service_presets(service_id) WHERE is_default=1;
+    CREATE TABLE IF NOT EXISTS analysis_cases (
+        id            TEXT PRIMARY KEY,
+        service_id    TEXT NOT NULL,
+        analysis_mode TEXT NOT NULL,
+        chart_number  TEXT NOT NULL,
+        patient_name  TEXT DEFAULT '',
+        patient_dob   TEXT DEFAULT '',
+        diagnosis     TEXT DEFAULT '',
+        status        TEXT NOT NULL DEFAULT 'active',
+        created_at    TEXT NOT NULL,
+        updated_at    TEXT NOT NULL,
+        created_by    TEXT DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS idx_analysis_cases_service
+        ON analysis_cases(service_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_analysis_cases_chart
+        ON analysis_cases(chart_number);
     CREATE TABLE IF NOT EXISTS users (
         id                   TEXT PRIMARY KEY,
         password_hash        TEXT NOT NULL,
@@ -618,11 +760,26 @@ def init_db():
         # Resolved reference build, e.g. 'ucsc.hg38.primary.fasta:2580'. The
         # 'reference' label is ambiguous across versions — see _order_reference_build.
         ("reference_build",  "TEXT DEFAULT ''"),
+        ("service_id",       "TEXT DEFAULT 'lymphoma'"),
+        ("preset_id",        "TEXT DEFAULT ''"),
+        ("preset_name",      "TEXT DEFAULT ''"),
+        ("preset_snapshot",  "TEXT DEFAULT ''"),
+        ("case_id",          "TEXT DEFAULT ''"),
+        ("specimen_role",    "TEXT DEFAULT ''"),
+        ("followup_sequence", "INTEGER"),
+        ("collected_at",     "TEXT DEFAULT ''"),
+        ("bam_archive_path", "TEXT DEFAULT ''"),
+        ("bam_archive_status", "TEXT DEFAULT ''"),
+        ("bam_archive_error", "TEXT DEFAULT ''"),
     ]:
         try:
             conn.execute(f"ALTER TABLE orders ADD COLUMN {col} {coldef}")
         except sqlite3.OperationalError:
             pass
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_orders_case_role "
+        "ON orders(case_id, specimen_role, followup_sequence)"
+    )
 
     # variant_lists migrations
     for col, coldef in [
@@ -647,6 +804,57 @@ def init_db():
     conn.execute(
         "DELETE FROM settings WHERE key IN ('nf_resume', 'remove_bam', 'remove_bams')"
     )
+    conn.execute(
+        "UPDATE orders SET service_id='lymphoma' "
+        "WHERE service_id IS NULL OR TRIM(service_id)=''"
+    )
+    # Service catalog v2: BRCA belongs to Oncology. Lymphoma MRD is a preset
+    # of Lymphoma, never Hematology (the latter is EONE's custom blood panel).
+    conn.execute("UPDATE orders SET service_id='oncology' WHERE service_id='brca'")
+    conn.execute("UPDATE orders SET service_id='lymphoma' WHERE service_id='lymphoma_mrd'")
+    if not conn.execute(
+        "SELECT 1 FROM service_presets WHERE service_id='oncology' LIMIT 1"
+    ).fetchone():
+        conn.execute(
+            "UPDATE service_presets SET service_id='oncology' WHERE service_id='brca'"
+        )
+    else:
+        conn.execute("DELETE FROM service_presets WHERE service_id='brca'")
+
+    # Preserve an old MRD preset under Lymphoma. This also repairs the brief
+    # v2 migration that incorrectly renamed lymphoma_mrd to hematology.
+    legacy_mrd_rows = conn.execute(
+        "SELECT id, service_id, name, config_json FROM service_presets "
+        "WHERE service_id IN ('lymphoma_mrd','hematology')"
+    ).fetchall()
+    for preset_id, old_service, old_name, raw_config in legacy_mrd_rows:
+        try:
+            old_config = json.loads(raw_config or "{}")
+            is_mrd = (
+                old_service == "lymphoma_mrd"
+                or (
+                    old_service == "hematology"
+                    and old_name == "Default"
+                    and old_config.get("reference") == "hg19"
+                    and float(old_config.get("af_threshold", -1)) == 0.001
+                )
+            )
+        except (TypeError, ValueError, json.JSONDecodeError):
+            is_mrd = old_service == "lymphoma_mrd"
+        if not is_mrd:
+            continue
+        if conn.execute(
+            "SELECT 1 FROM service_presets "
+            "WHERE service_id='lymphoma' AND name='MRD Default' LIMIT 1"
+        ).fetchone():
+            conn.execute("DELETE FROM service_presets WHERE id=?", (preset_id,))
+        else:
+            conn.execute(
+                "UPDATE service_presets "
+                "SET service_id='lymphoma', name='MRD Default', is_default=0 "
+                "WHERE id=?",
+                (preset_id,),
+            )
 
     if not conn.execute("SELECT 1 FROM users WHERE id='admin'").fetchone():
         now_u = datetime.now().isoformat()
@@ -685,12 +893,89 @@ def init_db():
             "INSERT INTO settings (key, value) VALUES (?, ?)",
             defaults.items(),
         )
+
+    now_service = datetime.now().isoformat()
+    for display_order, definition in enumerate(DEFAULT_SERVICE_CATALOG, start=1):
+        workflow_type = "lymphoma" if definition["id"] == "lymphoma" else definition["panel_type"]
+        conn.execute(
+            """INSERT OR IGNORE INTO services
+               (id, name_en, name_ko, subtitle_ko, description_en, description_ko,
+                color, icon, panel_type, workflow_type, supports_longitudinal,
+                is_active, display_order, created_at, updated_at)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (
+                definition["id"], definition["name_en"], definition.get("name_ko", ""),
+                definition.get("subtitle_ko", ""), definition.get("description_en", ""),
+                definition.get("description_ko", ""), definition.get("color", "#2563EB"),
+                definition.get("icon", "target"), definition.get("panel_type", "exome"),
+                workflow_type, int(definition["id"] == "lymphoma"),
+                int(definition.get("is_active", 1)), display_order,
+                now_service, now_service,
+            ),
+        )
+
+    setting_values = {
+        row[0]: row[1] for row in conn.execute("SELECT key, value FROM settings")
+    }
+    base_config = dict(PRESET_DEFAULTS)
+    for key in PRESET_CONFIG_KEYS:
+        if key in setting_values:
+            base_config[key] = setting_values[key]
+    base_config["reference"] = setting_values.get("default_reference", base_config["reference"])
+    base_config["af_threshold"] = float(
+        setting_values.get("default_af_threshold", base_config["af_threshold"])
+    )
+    base_config["use_umi"] = str(
+        setting_values.get("enable_umi", base_config["use_umi"])
+    ).lower() in ("true", "1", "yes", "on", "y")
+    service_overrides = {
+        "hematology": {"reference": "hg38", "af_threshold": 0.005, "use_umi": True},
+        "lymphoma": {"reference": "hg38", "af_threshold": 0.005, "use_umi": True},
+        "oncology": {"reference": "hg38", "af_threshold": 0.2, "use_umi": False},
+        "hereditary": {"reference": "hg38", "af_threshold": 0.2, "use_umi": False},
+        "rna": {"reference": "hg38", "af_threshold": 0.005, "use_umi": False},
+    }
+    now_p = datetime.now().isoformat()
+    service_ids = [
+        row[0] for row in conn.execute(
+            "SELECT id FROM services ORDER BY display_order, id"
+        )
+    ]
+    for service_id in service_ids:
+        if not conn.execute(
+            "SELECT 1 FROM service_presets WHERE service_id=? LIMIT 1", (service_id,)
+        ).fetchone():
+            config = dict(base_config)
+            config.update(service_overrides.get(service_id, {}))
+            conn.execute(
+                """INSERT INTO service_presets
+                   (id, service_id, name, is_default, config_json, created_at, updated_at)
+                   VALUES (?,?,?,?,?,?,?)""",
+                ("preset-" + uuid.uuid4().hex, service_id, "Default", 1,
+                 json.dumps(config, ensure_ascii=False, sort_keys=True), now_p, now_p),
+            )
     conn.commit()
     conn.close()
 
 
 def dict_from_row(row):
     return dict(row) if row else None
+
+
+def _service_from_row(row):
+    service = dict_from_row(row)
+    if not service:
+        return None
+    service["supports_longitudinal"] = bool(service["supports_longitudinal"])
+    service["is_active"] = bool(service["is_active"])
+    return service
+
+
+def _get_service(db, service_id, active_only=False):
+    sql = "SELECT * FROM services WHERE id=?"
+    if active_only:
+        sql += " AND is_active=1"
+    return _service_from_row(db.execute(sql, (service_id,)).fetchone())
 
 
 def get_user_by_id(user_id):
@@ -713,6 +998,268 @@ def find_user_for_login(login_id):
 def is_admin_user(user_id):
     row = get_user_by_id(user_id)
     return bool(row and row.get("role") == "admin")
+
+
+def _normalize_preset_config(config, base=None):
+    if not isinstance(config, dict):
+        raise ValueError("config must be a JSON object")
+    unknown = set(config) - PRESET_CONFIG_KEYS
+    if unknown:
+        raise ValueError("unsupported config keys: " + ", ".join(sorted(unknown)))
+    result = dict(PRESET_DEFAULTS if base is None else base)
+    result.update(config)
+    if result.get("reference") not in ("hg19", "hg38"):
+        raise ValueError("config.reference must be 'hg19' or 'hg38'")
+    try:
+        result["af_threshold"] = float(result["af_threshold"])
+    except (TypeError, ValueError):
+        raise ValueError("config.af_threshold must be numeric")
+    if not 0 <= result["af_threshold"] <= 1:
+        raise ValueError("config.af_threshold must be between 0 and 1")
+    umi = result.get("use_umi")
+    if isinstance(umi, str):
+        if umi.strip().lower() not in ("true", "false", "1", "0", "yes", "no", "y", "n"):
+            raise ValueError("config.use_umi must be boolean")
+        umi = umi.strip().lower() in ("true", "1", "yes", "y")
+    if not isinstance(umi, bool):
+        raise ValueError("config.use_umi must be boolean")
+    result["use_umi"] = umi
+    for key in ("bed_file", "bed_primary_file", "bed_bait_file"):
+        if result.get(key) is None:
+            result[key] = ""
+        if not isinstance(result[key], str):
+            raise ValueError(f"config.{key} must be a string")
+    for key in PRESET_CONFIG_KEYS - {
+        "reference", "af_threshold", "use_umi",
+        "bed_file", "bed_primary_file", "bed_bait_file",
+    }:
+        if isinstance(result.get(key), (dict, list)) or result.get(key) is None:
+            raise ValueError(f"config.{key} must be a scalar value")
+        result[key] = str(result[key])
+    return result
+
+
+def _preset_from_row(row):
+    preset = dict_from_row(row)
+    if not preset:
+        return None
+    try:
+        config = json.loads(preset.pop("config_json"))
+    except (TypeError, ValueError):
+        config = {}
+    preset["is_default"] = bool(preset["is_default"])
+    preset["config"] = config
+    preset.update(config)
+    return preset
+
+
+def _resolve_order_preset(db, service_id, preset_id=None):
+    if not _get_service(db, service_id, active_only=True):
+        raise ValueError("invalid service_id")
+    if preset_id:
+        row = db.execute(
+            "SELECT * FROM service_presets WHERE id=? AND service_id=?",
+            (preset_id, service_id),
+        ).fetchone()
+    else:
+        row = db.execute(
+            """SELECT * FROM service_presets WHERE service_id=?
+               ORDER BY is_default DESC, created_at ASC LIMIT 1""",
+            (service_id,),
+        ).fetchone()
+    if not row:
+        raise ValueError("preset_id does not belong to service_id")
+    return dict_from_row(row), _normalize_preset_config(json.loads(row["config_json"]))
+
+
+def _snapshot_with_order_overrides(config, data):
+    resolved = dict(config)
+    for key in ORDER_PRESET_FIELDS:
+        if key not in data:
+            continue
+        value = data[key]
+        if key == "use_umi":
+            if isinstance(value, str):
+                value = value.strip().lower() in ("y", "yes", "true", "1")
+            else:
+                value = bool(value)
+        resolved[key] = value
+    return _normalize_preset_config(resolved)
+
+
+def _order_values_from_snapshot(snapshot):
+    return {
+        "reference": snapshot["reference"],
+        "af_threshold": snapshot["af_threshold"],
+        "use_umi": "Y" if snapshot["use_umi"] else "N",
+        "bed_file": snapshot["bed_file"],
+        "bed_primary_file": snapshot["bed_primary_file"],
+        "bed_bait_file": snapshot["bed_bait_file"],
+    }
+
+
+def _validate_reference_bed_compatibility(reference, values):
+    """Reject BED paths whose directory explicitly names a different assembly."""
+    reference = str(reference or "").strip().lower()
+    for label, value in values:
+        path = str(value or "").strip().replace("\\", "/").lower()
+        if not path:
+            continue
+        parts = [part for part in path.split("/") if part]
+        bed_reference = "hg38" if "hg38" in parts else ("hg19" if "hg19" in parts else "")
+        if bed_reference and bed_reference != reference:
+            raise ValueError(
+                f"{label} genome build({bed_reference})가 "
+                f"Reference({reference})와 일치하지 않습니다."
+            )
+
+
+def _insert_order(db, data, *, validate_longitudinal=True):
+    """Insert an order in the caller's transaction and return its id."""
+    data = dict(data or {})
+    order_type = str(data.get("order_type") or "baseline").strip().lower()
+    if order_type == "longitudinal" and not longitudinal_feature_enabled():
+        raise ValueError("Longitudinal analysis is disabled")
+
+    reuse_wid = str(data.get("reuse_work_order_id") or "").strip()
+    if reuse_wid:
+        if order_type != "longitudinal":
+            raise ValueError("reuse_work_order_id is only valid for longitudinal orders")
+        src = db.execute("SELECT * FROM orders WHERE id=?", (reuse_wid,)).fetchone()
+        if not src:
+            raise ValueError("reuse_work_order_id order not found")
+        src = dict_from_row(src)
+        if src.get("status") != "completed":
+            raise ValueError("reuse_work_order_id must be completed")
+        sample_name, r1_fastq, r2_fastq = (
+            src["sample_name"], src["r1_fastq"], src["r2_fastq"],
+        )
+    else:
+        sample_name = str(data.get("sample_name") or "").strip()
+        r1_fastq = str(data.get("r1_fastq") or "").strip()
+        r2_fastq = str(data.get("r2_fastq") or "").strip()
+        if not sample_name or not r1_fastq or not r2_fastq:
+            raise ValueError("sample_name, r1_fastq, r2_fastq are required")
+
+    service_id = str(data.get("service_id") or "lymphoma").strip()
+    service = _get_service(db, service_id, active_only=True)
+    if not service:
+        raise ValueError("invalid service_id")
+    if order_type == "longitudinal" and not service["supports_longitudinal"]:
+        raise ValueError("service does not support longitudinal analysis")
+    preset, preset_config = _resolve_order_preset(db, service_id, data.get("preset_id"))
+    preset_snapshot = _snapshot_with_order_overrides(preset_config, data)
+    resolved = _order_values_from_snapshot(preset_snapshot)
+    _validate_reference_bed_compatibility(
+        resolved["reference"],
+        (
+            ("Capture BED", resolved["bed_file"]),
+            ("Primary BED", resolved["bed_primary_file"]),
+            ("Bait Interval List", resolved["bed_bait_file"]),
+        ),
+    )
+
+    if order_type == "longitudinal":
+        if not data.get("baseline_order_id") or not data.get("germline_order_id"):
+            raise ValueError("Longitudinal requires baseline and germline order selection")
+        if validate_longitudinal:
+            _validate_longitudinal_peers(db, {
+                "baseline_order_id": data.get("baseline_order_id"),
+                "germline_order_id": data.get("germline_order_id"),
+                "reference": resolved["reference"],
+            })
+
+    case_id = str(data.get("case_id") or "").strip()
+    specimen_role = str(data.get("specimen_role") or "").strip().lower()
+    followup_sequence = data.get("followup_sequence")
+    if case_id:
+        case = db.execute("SELECT * FROM analysis_cases WHERE id=?", (case_id,)).fetchone()
+        if not case:
+            raise ValueError("case_id not found")
+        if service_id != case["service_id"]:
+            raise ValueError("order service_id must match case service_id")
+        supplied_chart = str(data.get("chart_number") or "").strip()
+        if supplied_chart and supplied_chart != case["chart_number"]:
+            raise ValueError("order chart_number must match case chart_number")
+        data["chart_number"] = case["chart_number"]
+        for field in ("patient_name", "patient_dob", "diagnosis"):
+            if not data.get(field):
+                data[field] = case[field]
+        allowed = {
+            "somatic": {"somatic"},
+            "longitudinal": {"baseline", "germline", "followup"},
+        }[case["analysis_mode"]]
+        if specimen_role not in allowed:
+            raise ValueError("specimen_role is not valid for this case")
+        if specimen_role in ("somatic", "baseline", "germline"):
+            duplicate = db.execute(
+                "SELECT 1 FROM orders WHERE case_id=? AND specimen_role=? LIMIT 1",
+                (case_id, specimen_role),
+            ).fetchone()
+            if duplicate:
+                raise ValueError(f"case already has a {specimen_role} order")
+        if specimen_role == "followup":
+            try:
+                followup_sequence = int(followup_sequence)
+            except (TypeError, ValueError):
+                raise ValueError("followup_sequence must be an integer")
+            if followup_sequence < 1:
+                raise ValueError("followup_sequence must be positive")
+            if followup_sequence > MAX_CASE_FOLLOWUPS:
+                raise ValueError(
+                    f"a longitudinal case supports up to {MAX_CASE_FOLLOWUPS} followups"
+                )
+            if db.execute(
+                "SELECT 1 FROM orders WHERE case_id=? AND followup_sequence=? LIMIT 1",
+                (case_id, followup_sequence),
+            ).fetchone():
+                raise ValueError("followup_sequence already exists")
+
+        peer_refs = {
+            row["reference"] for row in db.execute(
+                "SELECT reference FROM orders WHERE case_id=? AND reference!=''",
+                (case_id,),
+            ).fetchall()
+        }
+        if peer_refs and resolved["reference"] not in peer_refs:
+            raise ValueError("all orders in a case must use the same reference")
+    elif specimen_role or followup_sequence is not None:
+        if specimen_role != "somatic" or followup_sequence is not None:
+            raise ValueError("case_id is required for case specimen fields")
+
+    followup_ids = data.get("followup_order_ids", "")
+    if isinstance(followup_ids, list):
+        followup_ids = ",".join(str(item) for item in followup_ids)
+    order_id = datetime.now().strftime("%Y%m%d%H%M%S") + "-" + uuid.uuid4().hex[:6]
+    now = datetime.now().isoformat()
+    db.execute("""
+        INSERT INTO orders (id, order_name, patient_name, patient_dob, chart_number,
+            department, doctor_name, diagnosis, doctor_comment,
+            sample_name, r1_fastq, r2_fastq, reference, profile,
+            af_threshold, bed_file, bed_primary_file, bed_bait_file, delete_intermediate,
+            order_type, baseline_order_id, germline_order_id, followup_order_ids,
+            reuse_work_order_id, use_umi, panel_type,
+            service_id, preset_id, preset_name, preset_snapshot,
+            case_id, specimen_role, followup_sequence, collected_at,
+            status, created_at, updated_at, created_by_user_id)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+    """, (
+        order_id, data.get("order_name") or sample_name,
+        data.get("patient_name", ""), data.get("patient_dob", ""),
+        data.get("chart_number", ""), data.get("department", ""),
+        data.get("doctor_name", ""), data.get("diagnosis", ""),
+        data.get("doctor_comment", ""), sample_name, r1_fastq, r2_fastq,
+        resolved["reference"], data.get("profile", "docker"),
+        resolved["af_threshold"], resolved["bed_file"], resolved["bed_primary_file"],
+        resolved["bed_bait_file"], data.get("delete_intermediate", "Y"),
+        order_type, data.get("baseline_order_id", ""), data.get("germline_order_id", ""),
+        followup_ids, reuse_wid, resolved["use_umi"], service["panel_type"],
+        service_id, preset["id"], preset["name"],
+        json.dumps(preset_snapshot, ensure_ascii=False, sort_keys=True),
+        case_id, specimen_role, followup_sequence, data.get("collected_at", ""),
+        "registered", now, now, session.get("user_id") or "",
+    ))
+    return order_id
 
 
 def _default_bed_label(reference: str, bed_type: str = "capture") -> str:
@@ -750,6 +1297,8 @@ def format_order_snapshot(order):
 
     lines = [
         f"오더명: {val('order_name')}",
+        f"서비스: {val('service_id')}",
+        f"프리셋: {val('preset_name')}",
         f"환자명: {val('patient_name')}",
         f"생년월일: {val('patient_dob')}",
         f"차트번호: {val('chart_number')}",
@@ -795,9 +1344,8 @@ def get_setting(key, default=""):
 
 
 def longitudinal_feature_enabled():
-    """Settings → 일반: Longitudinal 분석 사용 여부 (신규 L 오더·변환·API)."""
-    lo = get_all_settings().get("longitudinal_enabled", "true")
-    return str(lo).lower() in ("true", "1", "yes", "on")
+    """Longitudinal is a permanent capability of the Lymphoma service."""
+    return True
 
 
 def get_or_create_api_key() -> str:
@@ -922,6 +1470,68 @@ def _archive_and_remove_container(order_id, sample_name, container_name):
         pass
 
 
+def _archive_order_bams(db, order_id, sample_name):
+    """Copy BAM artifacts to the configured archive, then replace originals with links."""
+    if not BAM_BACKUP_HOST_DIR:
+        return
+    safe_order = re.sub(r"[^A-Za-z0-9_.-]", "_", order_id)
+    safe_sample = re.sub(r"[^A-Za-z0-9_.-]", "_", sample_name or "sample")
+    archive_rel = os.path.join(safe_order, safe_sample)
+    archive_dir = os.path.join(BAM_ARCHIVE_DIR, archive_rel)
+    order = db.execute("SELECT * FROM orders WHERE id=?", (order_id,)).fetchone()
+    order = dict_from_row(order)
+    root = _order_results_root(order) if order else None
+    try:
+        os.makedirs(archive_dir, exist_ok=True)
+        source_files = []
+        if root and os.path.isdir(root):
+            source_files = [
+                path for path in glob.glob(os.path.join(root, "**", "*"), recursive=True)
+                if os.path.isfile(path) and (
+                    path.endswith(".bam") or path.endswith(".bai")
+                    or path.endswith(".bam.bai") or path.endswith(".md5")
+                )
+            ]
+        archived = 0
+        for source in source_files:
+            relative_source = os.path.relpath(source, root)
+            destination = os.path.join(archive_dir, relative_source)
+            os.makedirs(os.path.dirname(destination), exist_ok=True)
+            if os.path.islink(source):
+                if os.path.isfile(destination):
+                    archived += 1
+                continue
+            temp_destination = destination + ".tmp-" + uuid.uuid4().hex
+            shutil.copy2(source, temp_destination)
+            if os.path.getsize(temp_destination) != os.path.getsize(source):
+                raise RuntimeError(f"archive size verification failed: {relative_source}")
+            os.replace(temp_destination, destination)
+            os.unlink(source)
+            try:
+                os.symlink(destination, source)
+            except Exception:
+                shutil.copy2(destination, source)
+                raise
+            archived += 1
+        if not archived:
+            archived = len([
+                path for path in glob.glob(os.path.join(archive_dir, "**", "*"), recursive=True)
+                if os.path.isfile(path)
+            ])
+        status = "archived" if archived else "not_found"
+        error = "" if archived else "완료 결과에서 BAM/BAI 파일을 찾지 못했습니다."
+        db.execute(
+            "UPDATE orders SET bam_archive_path=?, bam_archive_status=?, "
+            "bam_archive_error=? WHERE id=?",
+            (archive_rel, status, error, order_id),
+        )
+    except Exception as exc:
+        db.execute(
+            "UPDATE orders SET bam_archive_status='error', bam_archive_error=? WHERE id=?",
+            (str(exc), order_id),
+        )
+
+
 def _resolve_exited_status(db, order_id, sample_name, container_name, now, clear_error=False):
     """Determine completed vs failed for an exited container, then archive and remove it."""
     exit_code = docker_container_exit_code(container_name)
@@ -931,6 +1541,7 @@ def _resolve_exited_status(db, order_id, sample_name, container_name, now, clear
             f"UPDATE orders SET status='completed'{extra}, completed_at=?, updated_at=? WHERE id=?",
             (now, now, order_id),
         )
+        _archive_order_bams(db, order_id, sample_name)
     else:
         reason = f"Container exited with code {exit_code}"
         if exit_code == 0:
@@ -952,7 +1563,7 @@ def sync_order_statuses(db=None):
     now = datetime.now().isoformat()
 
     running_orders = db.execute(
-        "SELECT id, sample_name, nf_run_name, container_name FROM orders WHERE status IN ('running', 'queued')"
+        "SELECT id, sample_name, nf_run_name, container_name FROM orders WHERE status='running'"
     ).fetchall()
     for order in running_orders:
         # Use stored container_name if available; fall back to computed name
@@ -1010,6 +1621,7 @@ def sync_order_statuses(db=None):
                 "UPDATE orders SET status='completed', updated_at=? WHERE id=?",
                 (now, order["id"]),
             )
+            _archive_order_bams(db, order["id"], order["sample_name"])
 
     db.commit()
     if own_db:
@@ -1017,15 +1629,17 @@ def sync_order_statuses(db=None):
 
 
 def _background_sync_loop():
-    """Background thread: sync order statuses every 30 s without a Flask request context."""
+    """Reconcile running jobs and fill free analysis slots in the background."""
     while True:
-        time.sleep(30)
+        time.sleep(10)
         try:
             conn = sqlite3.connect(DB_FILE)
             conn.row_factory = sqlite3.Row
             conn.execute("PRAGMA journal_mode=WAL")
             sync_order_statuses(db=conn)
             conn.close()
+            with app.app_context():
+                dispatch_queued_analyses()
         except Exception:
             pass
 
@@ -1169,7 +1783,13 @@ def _ensure_offline_nextflow(host_root):
     return f"/work_nxt/{rel}"
 
 
-def start_analysis(order, force=False, resume=True, started_by_user_id=None, extra_nf_params=None):
+_analysis_slot_lock = threading.Lock()
+
+
+def start_analysis(
+    order, force=False, resume=True, started_by_user_id=None,
+    extra_nf_params=None, queue_if_busy=False,
+):
     """Start a Nextflow analysis via docker run roche_nxt_analysis."""
     db = get_db()
     now = datetime.now().isoformat()
@@ -1179,14 +1799,32 @@ def start_analysis(order, force=False, resume=True, started_by_user_id=None, ext
 
     max_cpus, max_mem, max_conc = get_resource_limits()
 
-    running_count = db.execute(
-        "SELECT COUNT(*) c FROM orders WHERE status IN ('running', 'queued')"
-    ).fetchone()["c"]
-    if running_count >= max_conc and not force:
-        raise RuntimeError(
-            f"동시 실행 제한 초과: 현재 {running_count}개 실행 중 (최대 {max_conc}개). "
-            f"서버 리소스: {max_cpus} CPU, {max_mem} GB 메모리"
-        )
+    if not force:
+        with _analysis_slot_lock:
+            active_count = db.execute(
+                "SELECT COUNT(*) c FROM orders WHERE status IN ('starting', 'running')"
+            ).fetchone()["c"]
+            if active_count >= max_conc:
+                if queue_if_busy:
+                    db.execute(
+                        """UPDATE orders
+                           SET status='queued', error_message='', updated_at=?,
+                               analysis_by_user_id=?
+                           WHERE id=?""",
+                        (now, started_by_user_id or "", order_id),
+                    )
+                    db.commit()
+                    return None
+                raise RuntimeError(
+                    f"동시 실행 제한 초과: 현재 {active_count}개 실행 중 (최대 {max_conc}개). "
+                    f"서버 리소스: {max_cpus} CPU, {max_mem} GB 메모리"
+                )
+            if queue_if_busy:
+                db.execute(
+                    "UPDATE orders SET status='starting', error_message='', updated_at=? WHERE id=?",
+                    (now, order_id),
+                )
+                db.commit()
 
     cpus_per_sample = max_cpus // max(1, max_conc)
     mem_per_sample = max_mem // max(1, max_conc)
@@ -1292,25 +1930,39 @@ def start_analysis(order, force=False, resume=True, started_by_user_id=None, ext
     os.makedirs(LOG_DIR, exist_ok=True)
     outdir_container = f"/work_nxt/results/{order_id}"
 
-    af = order.get("af_threshold") or 0.005
-    ref = order.get("reference") or "hg38"
+    settings = get_all_settings()
+    try:
+        preset_snapshot = json.loads(order.get("preset_snapshot") or "{}")
+        if not isinstance(preset_snapshot, dict):
+            preset_snapshot = {}
+    except (TypeError, ValueError):
+        preset_snapshot = {}
+    effective_settings = dict(settings)
+    effective_settings.update({
+        key: value for key, value in preset_snapshot.items()
+        if key in PRESET_CONFIG_KEYS
+    })
+
+    af = order.get("af_threshold")
+    if af is None:
+        af = preset_snapshot.get("af_threshold", 0.005)
+    ref = order.get("reference") or preset_snapshot.get("reference") or "hg38"
     if ref not in ("hg38", "hg19"):
         ref = "hg38"
 
-    # Read baseline params from settings DB (fallback to nextflow.config defaults)
-    settings = get_all_settings()
-    bl_seqtk_size    = settings.get("seqtk_sample_size",    "40000000")
-    bl_seqtk_seed    = settings.get("seqtk_seed",           "12345")
-    bl_fastp_options = settings.get("fastp_options",         "-g -W 5 -q 20 -u 40 -x -3 -l 75 -c")
-    bl_min_reads     = settings.get("min_reads",             "1")
-    bl_min_bq        = settings.get("min_base_quality",      "20")
-    bl_max_rer       = settings.get("max_read_error_rate",   "0.025")
-    bl_max_ber       = settings.get("max_base_error_rate",   "0.1")
-    bl_max_ncf       = settings.get("max_no_call_fraction",  "0.1")
+    # Immutable order snapshot takes precedence over mutable global settings.
+    bl_seqtk_size    = effective_settings.get("seqtk_sample_size",    "40000000")
+    bl_seqtk_seed    = effective_settings.get("seqtk_seed",           "12345")
+    bl_fastp_options = effective_settings.get("fastp_options",         "-g -W 5 -q 20 -u 40 -x -3 -l 75 -c")
+    bl_min_reads     = effective_settings.get("min_reads",             "1")
+    bl_min_bq        = effective_settings.get("min_base_quality",      "20")
+    bl_max_rer       = effective_settings.get("max_read_error_rate",   "0.025")
+    bl_max_ber       = effective_settings.get("max_base_error_rate",   "0.1")
+    bl_max_ncf       = effective_settings.get("max_no_call_fraction",  "0.1")
 
     # ── Subsampling: check FASTQ file sizes ──────────────────────────────────
-    enable_sub = settings.get("enable_subsampling", "false").lower() in ("true", "1", "yes")
-    sub_threshold_gb = float(settings.get("subsample_threshold_gb", "20") or "20")
+    enable_sub = str(effective_settings.get("enable_subsampling", "false")).lower() in ("true", "1", "yes")
+    sub_threshold_gb = float(effective_settings.get("subsample_threshold_gb", "20") or "20")
     do_subsample = False
     subsample_info_dict = {}
     if enable_sub:
@@ -1346,7 +1998,11 @@ def start_analysis(order, force=False, resume=True, started_by_user_id=None, ext
     gid = subprocess.run(["id", "-g"], capture_output=True, text=True).stdout.strip()
 
     # UMI mode resolution: per-order override > global setting (default true)
-    enable_umi_global = settings.get("enable_umi", "true").lower() in ("true", "1", "yes")
+    snapshot_umi = preset_snapshot.get("use_umi")
+    enable_umi_global = (
+        bool(snapshot_umi) if isinstance(snapshot_umi, bool)
+        else str(settings.get("enable_umi", "true")).lower() in ("true", "1", "yes")
+    )
     order_use_umi = (order.get("use_umi") or "").strip().upper()
     if order_use_umi == "Y":
         use_umi_flag = True
@@ -1354,7 +2010,7 @@ def start_analysis(order, force=False, resume=True, started_by_user_id=None, ext
         use_umi_flag = False
     else:
         use_umi_flag = enable_umi_global
-    umi_structure = settings.get("umi_read_structure", "3M3S+T 3M3S+T")
+    umi_structure = effective_settings.get("umi_read_structure", "3M3S+T 3M3S+T")
 
     if panel_type == "rna":
         # ── RNAseq pipeline ────────────────────────────────────────────────
@@ -1367,11 +2023,11 @@ def start_analysis(order, force=False, resume=True, started_by_user_id=None, ext
             "bed12":      f"{_rna_data}/refs/{ref}/genes.bed12",
             "ctat_lib":   f"{_rna_data}/refs/{ref}/ctat_lib/ctat_genome_lib_build_dir",
         }
-        rna_star_index = settings.get("rna_star_index", "").strip() or _rna_defaults["star_index"]
-        rna_gtf        = settings.get("rna_gtf",        "").strip() or _rna_defaults["gtf"]
-        rna_bed12      = settings.get("rna_bed12",      "").strip() or _rna_defaults["bed12"]
-        rna_ctat_lib   = settings.get("rna_ctat_lib",   "").strip() or _rna_defaults["ctat_lib"]
-        rna_fastp_opts = settings.get("rna_fastp_options", "-g -W 5 -q 20 -u 40 -x -3 -l 50 -c").strip()
+        rna_star_index = str(effective_settings.get("rna_star_index", "")).strip() or _rna_defaults["star_index"]
+        rna_gtf        = str(effective_settings.get("rna_gtf",        "")).strip() or _rna_defaults["gtf"]
+        rna_bed12      = str(effective_settings.get("rna_bed12",      "")).strip() or _rna_defaults["bed12"]
+        rna_ctat_lib   = str(effective_settings.get("rna_ctat_lib",   "")).strip() or _rna_defaults["ctat_lib"]
+        rna_fastp_opts = str(effective_settings.get("rna_fastp_options", "-g -W 5 -q 20 -u 40 -x -3 -l 50 -c")).strip()
         nf_cmd = [
             "nextflow", "run", "/work_nxt/workflows/rnaseq.nf",
             "-c", "/work_nxt/conf/rnaseq.config",
@@ -1407,6 +2063,7 @@ def start_analysis(order, force=False, resume=True, started_by_user_id=None, ext
             "--umi_read_structure", umi_structure,
             # Subsampling flag (determined by file-size check above)
             "--subsample", "true" if do_subsample else "false",
+            "--subsample_threshold_gb", str(sub_threshold_gb),
             # Baseline params from settings DB
             "--seqtk_sample_size",    bl_seqtk_size,
             "--seqtk_seed",           bl_seqtk_seed,
@@ -1445,23 +2102,22 @@ def start_analysis(order, force=False, resume=True, started_by_user_id=None, ext
     if panel_type != "rna" and order.get("order_type") == "longitudinal":
         nf_cmd.extend(["--run_select_reporter", "true", "--run_longitudinal", "true"])
 
-        # Select Reporter parameters from settings DB
-        settings = get_all_settings()
+        # Select Reporter parameters from immutable preset snapshot, then settings.
         nf_cmd.extend([
-            "--sr_germline_cutoff", str(settings.get("sr_germline_cutoff", "0.005")),
-            "--sr_min_af",          str(settings.get("sr_min_af",          "0.005")),
-            "--sr_max_af",          str(settings.get("sr_max_af",          "0.35")),
-            "--sr_min_dp",          str(settings.get("sr_min_dp",          "1000")),
-            "--sr_min_vd",          str(settings.get("sr_min_vd",          "15")),
-            "--sr_min_mq",          str(settings.get("sr_min_mq",          "55")),
-            "--sr_min_qual",        str(settings.get("sr_min_qual",        "45")),
-            "--sr_min_sbf",         str(settings.get("sr_min_sbf",         "1e-05")),
-            "--sr_max_nm",          str(settings.get("sr_max_nm",          "4")),
-            "--la_reads_threshold", str(settings.get("la_reads_threshold", "1000")),
-            "--la_pvalue_threshold",str(settings.get("la_pvalue_threshold","0.001")),
-            "--la_vaf_threshold",   str(settings.get("la_vaf_threshold",   "0.1")),
-            "--la_n_sim",           str(settings.get("la_n_sim",           "10000")),
-            "--la_blist_type",      str(settings.get("la_blist_type",      "variant")),
+            "--sr_germline_cutoff", str(effective_settings.get("sr_germline_cutoff", "0.005")),
+            "--sr_min_af",          str(effective_settings.get("sr_min_af",          "0.005")),
+            "--sr_max_af",          str(effective_settings.get("sr_max_af",          "0.35")),
+            "--sr_min_dp",          str(effective_settings.get("sr_min_dp",          "1000")),
+            "--sr_min_vd",          str(effective_settings.get("sr_min_vd",          "15")),
+            "--sr_min_mq",          str(effective_settings.get("sr_min_mq",          "55")),
+            "--sr_min_qual",        str(effective_settings.get("sr_min_qual",        "45")),
+            "--sr_min_sbf",         str(effective_settings.get("sr_min_sbf",         "1e-05")),
+            "--sr_max_nm",          str(effective_settings.get("sr_max_nm",          "4")),
+            "--la_reads_threshold", str(effective_settings.get("la_reads_threshold", "1000")),
+            "--la_pvalue_threshold",str(effective_settings.get("la_pvalue_threshold","0.001")),
+            "--la_vaf_threshold",   str(effective_settings.get("la_vaf_threshold",   "0.1")),
+            "--la_n_sim",           str(effective_settings.get("la_n_sim",           "10000")),
+            "--la_blist_type",      str(effective_settings.get("la_blist_type",      "variant")),
         ])
 
         # Fail fast if Baseline/Germline artifacts are missing or mixed-assembly.
@@ -1492,9 +2148,11 @@ def start_analysis(order, force=False, resume=True, started_by_user_id=None, ext
         "-v", f"{fastq_host_dir}:/work_nxt_fastq_source:ro",
         "-v", f"{data_host_dir}:/work_nxt_data:ro",
         "-v", f"{bed_host_dir}:/work_nxt_bed:ro",
-        "--name", container_name,
-        ANALYSIS_IMAGE,
-    ] + nf_cmd
+    ]
+    if BAM_BACKUP_HOST_DIR:
+        docker_cmd.extend(["-v", f"{BAM_BACKUP_HOST_DIR}:{BAM_ARCHIVE_DIR}"])
+    docker_cmd.extend(["--name", container_name, ANALYSIS_IMAGE])
+    docker_cmd += nf_cmd
 
     log_path = os.path.join(LOG_DIR, f"{sample}_{order_id}_nf.log")
     with open(log_path, "w") as lf:
@@ -1513,6 +2171,48 @@ def start_analysis(order, force=False, resume=True, started_by_user_id=None, ext
     )
     db.commit()
     return container_id
+
+
+def dispatch_queued_analyses():
+    """Start queued orders FIFO until all configured analysis slots are occupied."""
+    db = get_db()
+    _, _, max_conc = get_resource_limits()
+    started = []
+    while True:
+        active_count = db.execute(
+            "SELECT COUNT(*) c FROM orders WHERE status IN ('starting', 'running')"
+        ).fetchone()["c"]
+        if active_count >= max_conc:
+            break
+        row = db.execute(
+            """SELECT * FROM orders
+               WHERE status='queued'
+               ORDER BY updated_at ASC, created_at ASC, id ASC
+               LIMIT 1"""
+        ).fetchone()
+        if not row:
+            break
+        order = dict_from_row(row)
+        try:
+            container_id = start_analysis(
+                order,
+                force=False,
+                resume=True,
+                started_by_user_id=order.get("analysis_by_user_id") or "",
+                queue_if_busy=True,
+            )
+            if container_id is None:
+                break
+            started.append(order["id"])
+        except Exception as exc:
+            db.execute(
+                """UPDATE orders
+                   SET status='failed', error_message=?, updated_at=?
+                   WHERE id=?""",
+                (str(exc), datetime.now().isoformat(), order["id"]),
+            )
+            db.commit()
+    return started
 
 
 # ---------------------------------------------------------------------------
@@ -1824,6 +2524,11 @@ def index():
     )
 
 
+@app.route("/api/version")
+def api_version():
+    return jsonify({"version": APP_VERSION})
+
+
 @app.route("/developer")
 def api_explorer():
     """API Explorer — 3rd party developer guide (no auth required)."""
@@ -1884,7 +2589,7 @@ def api_system_resources():
     mem_per_sample = max_mem // max(1, max_conc)
     db = get_db()
     running = db.execute(
-        "SELECT COUNT(*) c FROM orders WHERE status IN ('running', 'queued')"
+        "SELECT COUNT(*) c FROM orders WHERE status IN ('starting', 'running')"
     ).fetchone()["c"]
     return jsonify({
         "system_cpus": sys_cpus,
@@ -1915,13 +2620,29 @@ def api_dashboard():
     registered = db.execute("SELECT COUNT(*) c FROM orders WHERE status='registered'").fetchone()["c"]
 
     recent = db.execute(
-        "SELECT id, order_name, sample_name, status, updated_at, panel_type FROM orders ORDER BY updated_at DESC LIMIT 10"
+        """SELECT o.id, o.order_name, o.sample_name, o.status, o.updated_at,
+                  o.panel_type, o.service_id,
+                  COALESCE(s.name_en, o.service_id) AS service_name,
+                  COALESCE(s.color, '#64748B') AS service_color
+           FROM orders o
+           LEFT JOIN services s ON s.id=o.service_id
+           ORDER BY o.updated_at DESC LIMIT 10"""
+    ).fetchall()
+    queued_orders = db.execute(
+        """SELECT o.id, o.order_name, o.sample_name, o.updated_at, o.service_id,
+                  COALESCE(s.name_en, o.service_id) AS service_name,
+                  COALESCE(s.color, '#64748B') AS service_color
+           FROM orders o
+           LEFT JOIN services s ON s.id=o.service_id
+           WHERE o.status='queued'
+           ORDER BY o.updated_at ASC, o.created_at ASC, o.id ASC"""
     ).fetchall()
 
     return jsonify({
         "total": total, "running": running, "completed": completed,
         "failed": failed, "queued": queued, "registered": registered,
         "recent": [dict_from_row(r) for r in recent],
+        "queued_orders": [dict_from_row(r) for r in queued_orders],
     })
 
 
@@ -1943,6 +2664,17 @@ def api_resources():
     else:
         fastq_path = run_path
     disk_fastq = psutil.disk_usage(fastq_path)
+
+    # BAM archive is always represented on the dashboard. In Compose,
+    # /bam_archive is mounted either from the configured host directory or
+    # from the local default directory; outside Compose, fall back safely.
+    if os.path.isdir(BAM_ARCHIVE_DIR):
+        bam_path = BAM_ARCHIVE_DIR
+    elif BAM_BACKUP_HOST_DIR and os.path.exists(BAM_BACKUP_HOST_DIR):
+        bam_path = BAM_BACKUP_HOST_DIR
+    else:
+        bam_path = run_path
+    disk_bam = psutil.disk_usage(bam_path)
 
     # 실행 중인 분석 컨테이너 수 (nxt_ 접두어)
     try:
@@ -1970,6 +2702,12 @@ def api_resources():
         "disk_fastq_percent":   disk_fastq.percent,
         "disk_fastq_same":      os.path.realpath(fastq_path) == os.path.realpath(run_path)
                                 or disk_run.total == disk_fastq.total,
+        # BAM archive disk (uses the default local mount when no custom path is set)
+        "disk_bam_total_gb": round(disk_bam.total / 1e9, 1),
+        "disk_bam_used_gb": round(disk_bam.used / 1e9, 1),
+        "disk_bam_percent": disk_bam.percent,
+        "disk_bam_same": os.path.realpath(bam_path) == os.path.realpath(run_path)
+                         or disk_run.total == disk_bam.total,
         "running_analyses": running_analyses,
     })
 
@@ -1977,15 +2715,647 @@ def api_resources():
 # ---------------------------------------------------------------------------
 # Routes — Orders API
 # ---------------------------------------------------------------------------
+@app.route("/api/services")
+def api_services():
+    db = get_db()
+    include_inactive = request.args.get("include_inactive", "").lower() in ("1", "true", "yes")
+    if include_inactive and not is_admin_user(session.get("user_id")):
+        include_inactive = False
+    where = "" if include_inactive else " WHERE is_active=1"
+    service_rows = db.execute(
+        "SELECT * FROM services" + where + " ORDER BY display_order, name_en COLLATE NOCASE"
+    ).fetchall()
+    result = []
+    for service_row in service_rows:
+        service = _service_from_row(service_row)
+        rows = db.execute(
+            """SELECT * FROM service_presets WHERE service_id=?
+               ORDER BY is_default DESC, name COLLATE NOCASE, created_at""",
+            (service["id"],),
+        ).fetchall()
+        service["presets"] = [_preset_from_row(row) for row in rows]
+        result.append(service)
+    return jsonify({"services": result})
+
+
+_SERVICE_MUTABLE_FIELDS = (
+    "name_en", "name_ko", "subtitle_ko", "description_en", "description_ko",
+    "color", "icon", "panel_type", "workflow_type", "supports_longitudinal",
+    "is_active", "display_order",
+)
+_SERVICE_WORKFLOWS = {"exome", "rna", "lymphoma"}
+_SERVICE_ICONS = {"droplet", "network", "target", "dna"}
+
+
+def _service_mutation_payload(data, existing=None):
+    if not isinstance(data, dict):
+        raise ValueError("JSON object required")
+    result = dict(existing or {})
+    result.update({key: data[key] for key in _SERVICE_MUTABLE_FIELDS if key in data})
+    service_id = str(data.get("id", result.get("id", ""))).strip().lower()
+    if not re.fullmatch(r"[a-z][a-z0-9_]{1,49}", service_id):
+        raise ValueError("id must be 2-50 lowercase letters, numbers, or underscores")
+    name_en = str(result.get("name_en") or "").strip()
+    if not name_en or len(name_en) > 100:
+        raise ValueError("name_en is required and must be at most 100 characters")
+    panel_type = str(result.get("panel_type") or "exome").strip().lower()
+    workflow_type = str(result.get("workflow_type") or panel_type).strip().lower()
+    if panel_type not in ("exome", "rna"):
+        raise ValueError("panel_type must be exome or rna")
+    if workflow_type not in _SERVICE_WORKFLOWS:
+        raise ValueError("unsupported workflow_type")
+    icon = str(result.get("icon") or "target").strip().lower()
+    if icon not in _SERVICE_ICONS:
+        raise ValueError("unsupported icon")
+    color = str(result.get("color") or "#2563EB").strip().upper()
+    if not re.fullmatch(r"#[0-9A-F]{6}", color):
+        raise ValueError("color must be a six-digit hex value")
+
+    def as_bool(value, default=False):
+        if value is None:
+            return default
+        if isinstance(value, str):
+            if value.lower() not in ("true", "false", "1", "0"):
+                raise ValueError("boolean field has an invalid value")
+            return value.lower() in ("true", "1")
+        return bool(value)
+
+    try:
+        display_order = int(result.get("display_order", 0))
+    except (TypeError, ValueError):
+        raise ValueError("display_order must be an integer")
+    return {
+        "id": service_id, "name_en": name_en,
+        "name_ko": str(result.get("name_ko") or "").strip(),
+        "subtitle_ko": str(result.get("subtitle_ko") or "").strip(),
+        "description_en": str(result.get("description_en") or "").strip(),
+        "description_ko": str(result.get("description_ko") or "").strip(),
+        "color": color, "icon": icon, "panel_type": panel_type,
+        "workflow_type": workflow_type,
+        "supports_longitudinal": as_bool(result.get("supports_longitudinal"), False),
+        "is_active": as_bool(result.get("is_active"), True),
+        "display_order": display_order,
+    }
+
+
+@app.route("/api/services", methods=["POST"])
+def api_create_service():
+    if not is_admin_user(session.get("user_id")):
+        return jsonify({"success": False, "error": "Admin only"}), 403
+    db = get_db()
+    try:
+        data = dict(request.json or {})
+        if "display_order" not in data:
+            data["display_order"] = db.execute(
+                "SELECT COALESCE(MAX(display_order),0)+1 FROM services"
+            ).fetchone()[0]
+        service = _service_mutation_payload(data)
+        now = datetime.now().isoformat()
+        db.execute(
+            """INSERT INTO services
+               (id,name_en,name_ko,subtitle_ko,description_en,description_ko,
+                color,icon,panel_type,workflow_type,supports_longitudinal,
+                is_active,display_order,created_at,updated_at)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            tuple(service[key] for key in (
+                "id","name_en","name_ko","subtitle_ko","description_en","description_ko",
+                "color","icon","panel_type","workflow_type","supports_longitudinal",
+                "is_active","display_order",
+            )) + (now, now),
+        )
+        config = _normalize_preset_config(PRESET_DEFAULTS)
+        preset_id = "preset-" + uuid.uuid4().hex
+        db.execute(
+            """INSERT INTO service_presets
+               (id,service_id,name,is_default,config_json,created_at,updated_at)
+               VALUES (?,?,?,?,?,?,?)""",
+            (preset_id, service["id"], "Default", 1,
+             json.dumps(config, ensure_ascii=False, sort_keys=True), now, now),
+        )
+        db.commit()
+    except (ValueError, sqlite3.IntegrityError) as exc:
+        db.rollback()
+        return jsonify({"success": False, "error": str(exc)}), 400
+    return jsonify({"success": True, "service": _get_service(db, service["id"])}), 201
+
+
+@app.route("/api/services/<service_id>", methods=["PUT"])
+def api_update_service(service_id):
+    if not is_admin_user(session.get("user_id")):
+        return jsonify({"success": False, "error": "Admin only"}), 403
+    db = get_db()
+    existing = _get_service(db, service_id)
+    if not existing:
+        return jsonify({"success": False, "error": "Service not found"}), 404
+    try:
+        data = dict(request.json or {})
+        if "id" in data and data["id"] != service_id:
+            raise ValueError("service id cannot be changed")
+        data["id"] = service_id
+        service = _service_mutation_payload(data, existing)
+        fields = list(_SERVICE_MUTABLE_FIELDS)
+        db.execute(
+            "UPDATE services SET " + ",".join(field + "=?" for field in fields)
+            + ",updated_at=? WHERE id=?",
+            tuple(int(service[field]) if field in ("supports_longitudinal", "is_active")
+                  else service[field] for field in fields)
+            + (datetime.now().isoformat(), service_id),
+        )
+        db.commit()
+    except (ValueError, sqlite3.IntegrityError) as exc:
+        db.rollback()
+        return jsonify({"success": False, "error": str(exc)}), 400
+    return jsonify({"success": True, "service": _get_service(db, service_id)})
+
+
+@app.route("/api/services/<service_id>", methods=["DELETE"])
+def api_disable_service(service_id):
+    if not is_admin_user(session.get("user_id")):
+        return jsonify({"success": False, "error": "Admin only"}), 403
+    db = get_db()
+    if not _get_service(db, service_id):
+        return jsonify({"success": False, "error": "Service not found"}), 404
+    db.execute(
+        "UPDATE services SET is_active=0,updated_at=? WHERE id=?",
+        (datetime.now().isoformat(), service_id),
+    )
+    db.commit()
+    return jsonify({"success": True})
+
+
+def _preset_mutation_payload(data, existing=None):
+    if not isinstance(data, dict):
+        raise ValueError("JSON object required")
+    service_id = data.get("service_id", existing["service_id"] if existing else "")
+    if not _get_service(get_db(), service_id):
+        raise ValueError("invalid service_id")
+    name = str(data.get("name", existing["name"] if existing else "")).strip()
+    if not name or len(name) > 100:
+        raise ValueError("name is required and must be at most 100 characters")
+    old_config = json.loads(existing["config_json"]) if existing else None
+    config_input = data.get("config", old_config)
+    config = _normalize_preset_config(config_input, old_config)
+    default_value = data.get("is_default", existing["is_default"] if existing else False)
+    if isinstance(default_value, str):
+        if default_value.strip().lower() not in ("true", "false", "1", "0"):
+            raise ValueError("is_default must be boolean")
+        default_value = default_value.strip().lower() in ("true", "1")
+    if not isinstance(default_value, (bool, int)) or default_value not in (True, False, 1, 0):
+        raise ValueError("is_default must be boolean")
+    is_default = bool(default_value)
+    return service_id, name, is_default, config
+
+
+@app.route("/api/service-presets", methods=["POST"])
+def api_create_service_preset():
+    if not is_admin_user(session.get("user_id")):
+        return jsonify({"success": False, "error": "Admin only"}), 403
+    db = get_db()
+    try:
+        service_id, name, is_default, config = _preset_mutation_payload(request.json)
+        if not db.execute(
+            "SELECT 1 FROM service_presets WHERE service_id=? LIMIT 1", (service_id,)
+        ).fetchone():
+            is_default = True
+        now = datetime.now().isoformat()
+        preset_id = "preset-" + uuid.uuid4().hex
+        if is_default:
+            db.execute("UPDATE service_presets SET is_default=0 WHERE service_id=?", (service_id,))
+        db.execute(
+            """INSERT INTO service_presets
+               (id, service_id, name, is_default, config_json, created_at, updated_at)
+               VALUES (?,?,?,?,?,?,?)""",
+            (preset_id, service_id, name, int(is_default),
+             json.dumps(config, ensure_ascii=False, sort_keys=True), now, now),
+        )
+        db.commit()
+    except (ValueError, TypeError, json.JSONDecodeError, sqlite3.IntegrityError) as exc:
+        db.rollback()
+        return jsonify({"success": False, "error": str(exc)}), 400
+    row = db.execute("SELECT * FROM service_presets WHERE id=?", (preset_id,)).fetchone()
+    return jsonify({"success": True, "preset": _preset_from_row(row)}), 201
+
+
+@app.route("/api/service-presets/<preset_id>", methods=["PUT"])
+def api_update_service_preset(preset_id):
+    if not is_admin_user(session.get("user_id")):
+        return jsonify({"success": False, "error": "Admin only"}), 403
+    db = get_db()
+    existing = db.execute("SELECT * FROM service_presets WHERE id=?", (preset_id,)).fetchone()
+    if not existing:
+        return jsonify({"success": False, "error": "Preset not found"}), 404
+    existing = dict_from_row(existing)
+    try:
+        service_id, name, is_default, config = _preset_mutation_payload(request.json, existing)
+        if service_id != existing["service_id"]:
+            raise ValueError("service_id cannot be changed")
+        if existing["is_default"] and not is_default:
+            raise ValueError("default preset cannot be unset; set another preset as default")
+        now = datetime.now().isoformat()
+        if is_default:
+            db.execute(
+                "UPDATE service_presets SET is_default=0, updated_at=? WHERE service_id=? AND id!=?",
+                (now, service_id, preset_id),
+            )
+        db.execute(
+            """UPDATE service_presets
+               SET name=?, is_default=?, config_json=?, updated_at=? WHERE id=?""",
+            (name, int(is_default), json.dumps(config, ensure_ascii=False, sort_keys=True),
+             now, preset_id),
+        )
+        db.commit()
+    except (ValueError, TypeError, json.JSONDecodeError, sqlite3.IntegrityError) as exc:
+        db.rollback()
+        return jsonify({"success": False, "error": str(exc)}), 400
+    row = db.execute("SELECT * FROM service_presets WHERE id=?", (preset_id,)).fetchone()
+    return jsonify({"success": True, "preset": _preset_from_row(row)})
+
+
+@app.route("/api/service-presets/<preset_id>", methods=["DELETE"])
+def api_delete_service_preset(preset_id):
+    if not is_admin_user(session.get("user_id")):
+        return jsonify({"success": False, "error": "Admin only"}), 403
+    db = get_db()
+    row = db.execute("SELECT * FROM service_presets WHERE id=?", (preset_id,)).fetchone()
+    if not row:
+        return jsonify({"success": False, "error": "Preset not found"}), 404
+    count = db.execute(
+        "SELECT COUNT(*) FROM service_presets WHERE service_id=?", (row["service_id"],)
+    ).fetchone()[0]
+    if row["is_default"] or count <= 1:
+        return jsonify({
+            "success": False,
+            "error": "The default or only preset cannot be deleted",
+        }), 400
+    db.execute("DELETE FROM service_presets WHERE id=?", (preset_id,))
+    db.commit()
+    return jsonify({"success": True})
+
+
+def _case_orders(db, case_id):
+    rows = db.execute(
+        """SELECT * FROM orders WHERE case_id=?
+           ORDER BY CASE specimen_role
+               WHEN 'somatic' THEN 0 WHEN 'baseline' THEN 1
+               WHEN 'germline' THEN 2 ELSE 3 END,
+               COALESCE(followup_sequence, 0), collected_at, created_at""",
+        (case_id,),
+    ).fetchall()
+    return [dict_from_row(row) for row in rows]
+
+
+def _case_readiness(case, orders):
+    by_role = {}
+    for order in orders:
+        by_role.setdefault(order.get("specimen_role"), []).append(order)
+    if case["analysis_mode"] == "somatic":
+        somatic = (by_role.get("somatic") or [None])[0]
+        missing = [] if somatic else ["somatic"]
+        return {
+            "can_run": bool(somatic),
+            "missing": missing,
+            "somatic_status": somatic.get("status") if somatic else None,
+        }
+
+    baseline = (by_role.get("baseline") or [None])[0]
+    germline = (by_role.get("germline") or [None])[0]
+    missing = []
+    if not baseline:
+        missing.append("baseline")
+    elif baseline.get("status") != "completed":
+        missing.append("baseline_completed")
+    if not germline:
+        missing.append("germline")
+    elif germline.get("status") != "completed":
+        missing.append("germline_completed")
+    if baseline and germline and baseline.get("reference") != germline.get("reference"):
+        missing.append("matching_reference")
+    return {
+        "can_run": not missing,
+        "missing": missing,
+        "baseline_status": baseline.get("status") if baseline else None,
+        "germline_status": germline.get("status") if germline else None,
+    }
+
+
+def _case_response(db, case):
+    case = dict_from_row(case) if not isinstance(case, dict) else dict(case)
+    orders = _case_orders(db, case["id"])
+    result = dict(case)
+    result["somatic"] = next((o for o in orders if o["specimen_role"] == "somatic"), None)
+    result["baseline"] = next((o for o in orders if o["specimen_role"] == "baseline"), None)
+    result["germline"] = next((o for o in orders if o["specimen_role"] == "germline"), None)
+    result["followups"] = [o for o in orders if o["specimen_role"] == "followup"]
+    result["readiness"] = _case_readiness(case, orders)
+    for followup in result["followups"]:
+        followup["can_run"] = result["readiness"]["can_run"]
+        followup["readiness"] = dict(result["readiness"])
+    return result
+
+
+def _case_order_payload(case, nested, role, **extra):
+    if not isinstance(nested, dict):
+        raise ValueError(f"{role} order payload must be an object")
+    payload = dict(nested)
+    payload.update({
+        "case_id": case["id"],
+        "specimen_role": role,
+        "service_id": case["service_id"],
+        "patient_name": case["patient_name"],
+        "patient_dob": case["patient_dob"],
+        "chart_number": case["chart_number"],
+        "diagnosis": case["diagnosis"],
+        "department": case.get("department", ""),
+        "doctor_name": case.get("doctor_name", ""),
+        "doctor_comment": case.get("doctor_comment", ""),
+    })
+    payload.update(extra)
+    return payload
+
+
+@app.route("/api/cases", methods=["POST"])
+def api_create_case():
+    data = request.json or {}
+    chart_number = str(data.get("chart_number") or "").strip()
+    service_id = str(data.get("service_id") or "lymphoma").strip()
+    analysis_mode = str(data.get("analysis_mode") or "somatic").strip().lower()
+    db = get_db()
+    service = _get_service(db, service_id, active_only=True)
+    if not service or not service["supports_longitudinal"]:
+        return jsonify({
+            "success": False,
+            "error": "service does not support longitudinal cases",
+        }), 400
+    if analysis_mode not in ("somatic", "longitudinal"):
+        return jsonify({"success": False, "error": "invalid analysis_mode"}), 400
+    patient_name = str(data.get("patient_name") or "").strip()
+    if analysis_mode == "longitudinal" and (not chart_number or not patient_name):
+        return jsonify({
+            "success": False,
+            "error": "longitudinal cases require patient_name and chart_number",
+        }), 400
+    if analysis_mode == "somatic" and not chart_number:
+        return jsonify({"success": False, "error": "chart_number is required"}), 400
+
+    case_id = "case-" + uuid.uuid4().hex
+    now = datetime.now().isoformat()
+    case = {
+        "id": case_id, "service_id": service_id, "analysis_mode": analysis_mode,
+        "chart_number": chart_number,
+        "patient_name": patient_name,
+        "patient_dob": str(data.get("patient_dob") or "").strip(),
+        "diagnosis": str(data.get("diagnosis") or "").strip(),
+        "department": str(data.get("department") or "").strip(),
+        "doctor_name": str(data.get("doctor_name") or "").strip(),
+        "doctor_comment": str(data.get("doctor_comment") or "").strip(),
+    }
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        db.execute(
+            """INSERT INTO analysis_cases
+               (id, service_id, analysis_mode, chart_number, patient_name,
+                patient_dob, diagnosis, status, created_at, updated_at, created_by)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+            (case_id, service_id, analysis_mode, chart_number, case["patient_name"],
+             case["patient_dob"], case["diagnosis"], data.get("status") or "active",
+             now, now, session.get("user_id") or ""),
+        )
+        order_ids = {}
+        roles = ("baseline", "germline") if analysis_mode == "longitudinal" else ("somatic",)
+        for role in roles:
+            payload = _case_order_payload(
+                case, data.get(role), role, order_type="baseline",
+            )
+            order_ids[role] = _insert_order(db, payload)
+        db.commit()
+    except (ValueError, RuntimeError, TypeError, json.JSONDecodeError,
+            sqlite3.IntegrityError) as exc:
+        db.rollback()
+        return jsonify({"success": False, "error": str(exc)}), 400
+    return jsonify({"success": True, "case_id": case_id, "order_ids": order_ids}), 201
+
+
+@app.route("/api/cases")
+def api_cases():
+    service_id = str(request.args.get("service_id") or "lymphoma").strip()
+    db = get_db()
+    service = _get_service(db, service_id)
+    if not service or not service["supports_longitudinal"]:
+        return jsonify({"error": "service does not support longitudinal cases"}), 400
+    analysis_mode = str(request.args.get("analysis_mode") or "").strip().lower()
+    if analysis_mode and analysis_mode not in ("somatic", "longitudinal"):
+        return jsonify({"error": "invalid analysis_mode"}), 400
+    sql = "SELECT * FROM analysis_cases WHERE service_id=?"
+    params = [service_id]
+    if analysis_mode:
+        sql += " AND analysis_mode=?"
+        params.append(analysis_mode)
+    cases = db.execute(sql + " ORDER BY created_at DESC", params).fetchall()
+    result = []
+    for row in cases:
+        detail = _case_response(db, row)
+        followups = detail.pop("followups")
+        detail.pop("somatic")
+        detail.pop("baseline")
+        detail.pop("germline")
+        role_statuses = {
+            order["specimen_role"]: order["status"]
+            for order in _case_orders(db, detail["id"])
+            if order["specimen_role"] != "followup"
+        }
+        latest = followups[-1] if followups else None
+        detail.update({
+            "role_statuses": role_statuses,
+            "somatic_status": role_statuses.get("somatic"),
+            "baseline_status": role_statuses.get("baseline"),
+            "germline_status": role_statuses.get("germline"),
+            "followup_count": len(followups),
+            "followup_slots": [
+                {
+                    "order_id": followup["id"],
+                    "sequence": followup["followup_sequence"],
+                    "sample_name": followup.get("sample_name"),
+                    "collected_at": followup.get("collected_at"),
+                    "status": followup["status"],
+                }
+                for followup in followups
+                if 1 <= (followup.get("followup_sequence") or 0) <= MAX_CASE_FOLLOWUPS
+            ],
+            "latest_followup": ({
+                "order_id": latest["id"],
+                "sequence": latest["followup_sequence"],
+                "date": latest.get("collected_at") or latest.get("created_at"),
+                "status": latest["status"],
+            } if latest else None),
+            "latest_followup_date": (
+                (latest.get("collected_at") or latest.get("created_at")) if latest else None
+            ),
+            "latest_followup_status": latest["status"] if latest else None,
+        })
+        result.append(detail)
+    return jsonify(result)
+
+
+@app.route("/api/cases/<case_id>")
+def api_get_case(case_id):
+    db = get_db()
+    case = db.execute("SELECT * FROM analysis_cases WHERE id=?", (case_id,)).fetchone()
+    if not case:
+        return jsonify({"error": "Case not found"}), 404
+    return jsonify(_case_response(db, case))
+
+
+@app.route("/api/cases/<case_id>/followups", methods=["POST"])
+def api_create_case_followup(case_id):
+    db = get_db()
+    case_row = db.execute("SELECT * FROM analysis_cases WHERE id=?", (case_id,)).fetchone()
+    if not case_row:
+        return jsonify({"success": False, "error": "Case not found"}), 404
+    case = dict_from_row(case_row)
+    if case["analysis_mode"] != "longitudinal":
+        return jsonify({"success": False, "error": "Followups require a longitudinal case"}), 400
+    service = _get_service(db, case["service_id"])
+    if not service or not service["supports_longitudinal"]:
+        return jsonify({
+            "success": False, "error": "service does not support longitudinal cases"
+        }), 400
+    nested = (request.json or {}).get("followup")
+    if nested is None:
+        nested = request.json or {}
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        baseline = db.execute(
+            "SELECT * FROM orders WHERE case_id=? AND specimen_role='baseline'",
+            (case_id,),
+        ).fetchone()
+        germline = db.execute(
+            "SELECT * FROM orders WHERE case_id=? AND specimen_role='germline'",
+            (case_id,),
+        ).fetchone()
+        if not baseline or not germline:
+            raise ValueError("case requires baseline and germline orders")
+        if baseline["status"] != "completed" or germline["status"] != "completed":
+            raise ValueError(
+                "Baseline과 Germline 분석이 모두 완료된 후 Follow-up을 등록할 수 있습니다."
+            )
+        requested_reference = str(nested.get("reference") or baseline["reference"]).strip()
+        if requested_reference != baseline["reference"] or requested_reference != germline["reference"]:
+            raise ValueError(
+                "Follow-up Reference는 Baseline 및 Germline과 동일해야 합니다."
+            )
+        nested["reference"] = requested_reference
+        sequence = db.execute(
+            "SELECT COALESCE(MAX(followup_sequence), 0) + 1 FROM orders WHERE case_id=?",
+            (case_id,),
+        ).fetchone()[0]
+        prior_ids = [
+            row["id"] for row in db.execute(
+                """SELECT id FROM orders
+                   WHERE case_id=? AND specimen_role='followup'
+                   ORDER BY followup_sequence, created_at""",
+                (case_id,),
+            ).fetchall()
+        ]
+        payload = _case_order_payload(
+            case, nested, "followup", order_type="longitudinal",
+            followup_sequence=sequence, baseline_order_id=baseline["id"],
+            germline_order_id=germline["id"], followup_order_ids=prior_ids,
+        )
+        for field in (
+            "patient_name", "patient_dob", "chart_number", "department",
+            "doctor_name", "diagnosis", "doctor_comment",
+        ):
+            if not payload.get(field):
+                payload[field] = baseline[field] or ""
+        order_id = _insert_order(db, payload, validate_longitudinal=False)
+        db.execute(
+            "UPDATE analysis_cases SET updated_at=? WHERE id=?",
+            (datetime.now().isoformat(), case_id),
+        )
+        db.commit()
+    except (ValueError, RuntimeError, TypeError, json.JSONDecodeError,
+            sqlite3.IntegrityError) as exc:
+        db.rollback()
+        return jsonify({"success": False, "error": str(exc)}), 400
+    order = dict_from_row(db.execute("SELECT * FROM orders WHERE id=?", (order_id,)).fetchone())
+    readiness = _case_readiness(case, _case_orders(db, case_id))
+    return jsonify({
+        "success": True, "order_id": order_id, "followup_sequence": sequence,
+        "can_run": readiness["can_run"], "readiness": readiness, "order": order,
+    }), 201
+
+
+@app.route("/api/cases/<case_id>/longitudinal_data")
+def api_case_longitudinal_data(case_id):
+    db = get_db()
+    case_row = db.execute("SELECT * FROM analysis_cases WHERE id=?", (case_id,)).fetchone()
+    if not case_row:
+        return jsonify({"error": "Case not found"}), 404
+    case = dict_from_row(case_row)
+    if case["analysis_mode"] != "longitudinal":
+        return jsonify({"error": "Not a longitudinal case"}), 400
+
+    followups = []
+    rows = db.execute(
+        """SELECT * FROM orders WHERE case_id=? AND specimen_role='followup'
+           ORDER BY followup_sequence, collected_at, created_at""",
+        (case_id,),
+    ).fetchall()
+    for row in rows:
+        order = dict_from_row(row)
+        candidates = _glob_in_order_results(
+            order, os.path.join("**", f"{order['sample_name']}_longitudinal_analysis.csv")
+        )
+        csv_rows = None
+        if candidates and os.path.isfile(candidates[0]):
+            with open(candidates[0], "r", errors="replace") as handle:
+                csv_rows = list(csv.DictReader(handle))
+        followups.append({
+            "order_id": order["id"], "order_name": order["order_name"],
+            "sample_name": order["sample_name"], "status": order["status"],
+            "followup_sequence": order["followup_sequence"],
+            "collected_at": order.get("collected_at") or order.get("created_at"),
+            "data": csv_rows,
+        })
+    detail = _case_response(db, case)
+    return jsonify({
+        "success": True, "case_id": case_id, "case": case,
+        "baseline": detail["baseline"], "germline": detail["germline"],
+        "followups": followups, "readiness": detail["readiness"],
+    })
+
+
 @app.route("/api/orders")
 def api_orders():
     db = get_db()
     sync_order_statuses()
     status_filter = request.args.get("status")
+    service_filter = request.args.get("service_id", "")
+    order_view = str(request.args.get("view") or "").strip().lower()
+    if order_view not in ("", "somatic", "legacy_longitudinal"):
+        return jsonify({"error": "invalid order view"}), 400
+    service_ids = [item.strip() for item in service_filter.split(",") if item.strip()]
+    clauses, params = [], []
     if status_filter:
-        rows = db.execute("SELECT * FROM orders WHERE status=? ORDER BY created_at DESC", (status_filter,)).fetchall()
-    else:
-        rows = db.execute("SELECT * FROM orders ORDER BY created_at DESC").fetchall()
+        clauses.append("status=?")
+        params.append(status_filter)
+    if service_ids:
+        clauses.append("service_id IN (%s)" % ",".join("?" for _ in service_ids))
+        params.extend(service_ids)
+    if order_view == "somatic":
+        clauses.append("COALESCE(order_type, 'baseline')!='longitudinal'")
+        clauses.append(
+            "(COALESCE(specimen_role, '') IN ('', 'somatic') "
+            "AND COALESCE(case_id, '') NOT IN "
+            "(SELECT id FROM analysis_cases WHERE analysis_mode='longitudinal'))"
+        )
+    elif order_view == "legacy_longitudinal":
+        clauses.append("order_type='longitudinal'")
+        clauses.append("COALESCE(case_id, '')=''")
+    where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+    rows = db.execute(
+        "SELECT * FROM orders" + where + " ORDER BY created_at DESC", params
+    ).fetchall()
 
     result = []
     for r in rows:
@@ -2014,7 +3384,8 @@ def api_completed_list():
     """Return completed orders that can serve as Baseline/Germline/Followup references."""
     db = get_db()
     rows = db.execute(
-        "SELECT id, order_name, patient_name, sample_name, chart_number, order_type, status, created_at "
+        "SELECT id, order_name, patient_name, sample_name, chart_number, order_type, "
+        "service_id, status, created_at "
         "FROM orders WHERE status='completed' ORDER BY created_at DESC"
     ).fetchall()
     return jsonify([dict_from_row(r) for r in rows])
@@ -2022,103 +3393,14 @@ def api_completed_list():
 
 @app.route("/api/orders", methods=["POST"])
 def api_create_order():
-    data = request.json
-    order_type = data.get("order_type", "baseline")
-    if order_type == "longitudinal" and not longitudinal_feature_enabled():
-        return jsonify({"success": False, "error": "Longitudinal 분석이 설정에서 비활성화되어 있습니다."}), 403
-    reuse_wid = (data.get("reuse_work_order_id") or "").strip()
-    if reuse_wid:
-        if order_type != "longitudinal":
-            return jsonify({"success": False, "error": "reuse_work_order_id는 Longitudinal에서만 사용할 수 있습니다."}), 400
-
-    if order_type == "longitudinal" and reuse_wid:
-        db = get_db()
-        src = db.execute("SELECT * FROM orders WHERE id=?", (reuse_wid,)).fetchone()
-        if not src:
-            return jsonify({"success": False, "error": "reuse_work_order_id: 오더를 찾을 수 없습니다."}), 400
-        src = dict_from_row(src)
-        if src.get("status") != "completed":
-            return jsonify({"success": False, "error": "재사용할 오더는 분석 완료(completed) 상태여야 합니다."}), 400
-        sample_name = src["sample_name"]
-        r1_fastq = src["r1_fastq"]
-        r2_fastq = src["r2_fastq"]
-    else:
-        if not data.get("sample_name") or not data.get("r1_fastq") or not data.get("r2_fastq"):
-            return jsonify({"success": False, "error": "sample_name, r1_fastq, r2_fastq are required"}), 400
-        sample_name = data["sample_name"]
-        r1_fastq = data["r1_fastq"]
-        r2_fastq = data["r2_fastq"]
-
-    order_id = datetime.now().strftime("%Y%m%d%H%M%S") + "-" + uuid.uuid4().hex[:6]
-    now = datetime.now().isoformat()
-
+    data = request.json or {}
     db = get_db()
-
-    if order_type == "longitudinal":
-        if not data.get("baseline_order_id") or not data.get("germline_order_id"):
-            return jsonify({"success": False, "error": "Longitudinal requires baseline and germline order selection"}), 400
-        try:
-            _validate_longitudinal_peers(db, {
-                "baseline_order_id": data.get("baseline_order_id"),
-                "germline_order_id": data.get("germline_order_id"),
-                "reference": data.get("reference", "hg38") if data.get("reference") in ("hg38", "hg19") else "hg38",
-            })
-        except RuntimeError as exc:
-            return jsonify({"success": False, "error": str(exc)}), 400
-
-    followup_ids = ",".join(data.get("followup_order_ids", [])) if isinstance(data.get("followup_order_ids"), list) else data.get("followup_order_ids", "")
-
-    created_by = session.get("user_id") or ""
-    # use_umi: '' (inherit global), 'Y', or 'N'
-    use_umi_val = (data.get("use_umi") or "").strip().upper()
-    if use_umi_val not in ("Y", "N", ""):
-        use_umi_val = ""
-
-    # panel_type: 'exome' (default) or 'rna'
-    panel_type_val = (data.get("panel_type") or "exome").strip().lower()
-    if panel_type_val not in ("exome", "rna"):
-        panel_type_val = "exome"
-
-    db.execute("""
-        INSERT INTO orders (id, order_name, patient_name, patient_dob, chart_number,
-            department, doctor_name, diagnosis, doctor_comment,
-            sample_name, r1_fastq, r2_fastq, reference, profile,
-            af_threshold, bed_file, bed_primary_file, bed_bait_file, delete_intermediate,
-            order_type, baseline_order_id, germline_order_id, followup_order_ids, reuse_work_order_id,
-            use_umi, panel_type,
-            status, created_at, updated_at, created_by_user_id)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-    """, (
-        order_id,
-        data.get("order_name", sample_name),
-        data.get("patient_name", ""),
-        data.get("patient_dob", ""),
-        data.get("chart_number", ""),
-        data.get("department", ""),
-        data.get("doctor_name", ""),
-        data.get("diagnosis", ""),
-        data.get("doctor_comment", ""),
-        sample_name,
-        r1_fastq,
-        r2_fastq,
-        data.get("reference", "hg38") if data.get("reference") in ("hg38", "hg19") else "hg38",
-        data.get("profile", "docker"),
-        float(data.get("af_threshold", 0.005)),
-        data.get("bed_file", ""),
-        data.get("bed_primary_file", ""),
-        data.get("bed_bait_file", ""),
-        data.get("delete_intermediate", "Y"),
-        order_type,
-        data.get("baseline_order_id", ""),
-        data.get("germline_order_id", ""),
-        followup_ids,
-        reuse_wid,
-        use_umi_val,
-        panel_type_val,
-        "registered", now, now,
-        created_by,
-    ))
-    db.commit()
+    try:
+        order_id = _insert_order(db, data)
+        db.commit()
+    except (ValueError, RuntimeError, TypeError, json.JSONDecodeError, sqlite3.IntegrityError) as exc:
+        db.rollback()
+        return jsonify({"success": False, "error": str(exc)}), 400
     return jsonify({"success": True, "order_id": order_id})
 
 
@@ -2144,7 +3426,7 @@ def api_update_order(order_id):
     if row["status"] not in ("registered", "failed", "cancelled"):
         return jsonify({"success": False, "error": "Only registered/failed/cancelled orders can be edited"}), 400
 
-    data = request.json
+    data = request.json or {}
     now = datetime.now().isoformat()
 
     order_type = data.get("order_type", row["order_type"])
@@ -2165,38 +3447,56 @@ def api_update_order(order_id):
         data["r1_fastq"] = src["r1_fastq"]
         data["r2_fastq"] = src["r2_fastq"]
 
-    editable = [
-        "order_name", "patient_name", "patient_dob", "chart_number",
-        "department", "doctor_name", "diagnosis", "doctor_comment",
-        "sample_name", "r1_fastq", "r2_fastq", "reference", "profile",
-        "bed_file", "bed_primary_file", "bed_bait_file", "delete_intermediate",
-        "order_type", "baseline_order_id", "germline_order_id", "followup_order_ids",
-        "reuse_work_order_id",
-        "use_umi", "panel_type",
-    ]
     sets = ["updated_at=?"]
     params = [now]
-    for col in editable:
-        if col in data:
-            val = data[col]
-            if col == "reference":
-                val = val if val in ("hg38", "hg19") else "hg38"
-            if col == "followup_order_ids" and isinstance(val, list):
-                val = ",".join(val)
-            if col == "use_umi":
-                val = (val or "").strip().upper()
-                if val not in ("Y", "N", ""):
-                    val = ""
-            if col == "panel_type":
-                val = (val or "exome").strip().lower()
-                if val not in ("exome", "rna"):
-                    val = "exome"
+
+    preset_inputs_supplied = any(key in data for key in ORDER_PRESET_FIELDS)
+    preset_selection_changed = "service_id" in data or "preset_id" in data
+    if preset_inputs_supplied or preset_selection_changed:
+        service_id = str(data.get("service_id", row["service_id"] or "lymphoma")).strip()
+        requested_preset_id = data.get("preset_id") if "preset_id" in data else row["preset_id"]
+        if "service_id" in data and service_id != row["service_id"] and "preset_id" not in data:
+            requested_preset_id = None
+        try:
+            preset, preset_config = _resolve_order_preset(db, service_id, requested_preset_id)
+            base_config = preset_config
+            if preset_inputs_supplied and not preset_selection_changed and row["preset_snapshot"]:
+                try:
+                    base_config = _normalize_preset_config(json.loads(row["preset_snapshot"]))
+                except (ValueError, TypeError, json.JSONDecodeError):
+                    base_config = preset_config
+            snapshot = _snapshot_with_order_overrides(base_config, data)
+        except (ValueError, TypeError, json.JSONDecodeError) as exc:
+            return jsonify({"success": False, "error": str(exc)}), 400
+        resolved = _order_values_from_snapshot(snapshot)
+        selected_service = _get_service(db, service_id, active_only=True)
+        preset_updates = {
+            "service_id": service_id,
+            "preset_id": preset["id"],
+            "preset_name": preset["name"],
+            "preset_snapshot": json.dumps(snapshot, ensure_ascii=False, sort_keys=True),
+            **resolved,
+        }
+        if preset_selection_changed:
+            preset_updates["panel_type"] = selected_service["panel_type"]
+        for col, val in preset_updates.items():
             sets.append(f"{col}=?")
             params.append(val)
 
-    if "af_threshold" in data:
-        sets.append("af_threshold=?")
-        params.append(float(data["af_threshold"]))
+    editable = [
+        "order_name", "patient_name", "patient_dob", "chart_number",
+        "department", "doctor_name", "diagnosis", "doctor_comment",
+        "sample_name", "r1_fastq", "r2_fastq", "profile", "delete_intermediate",
+        "order_type", "baseline_order_id", "germline_order_id", "followup_order_ids",
+        "reuse_work_order_id",
+    ]
+    for col in editable:
+        if col in data:
+            val = data[col]
+            if col == "followup_order_ids" and isinstance(val, list):
+                val = ",".join(val)
+            sets.append(f"{col}=?")
+            params.append(val)
 
     merged = dict_from_row(row)
     for col, val in zip(
@@ -2205,6 +3505,17 @@ def api_update_order(order_id):
     ):
         if col != "id":
             merged[col] = val
+    try:
+        _validate_reference_bed_compatibility(
+            merged.get("reference"),
+            (
+                ("Capture BED", merged.get("bed_file")),
+                ("Primary BED", merged.get("bed_primary_file")),
+                ("Bait Interval List", merged.get("bed_bait_file")),
+            ),
+        )
+    except ValueError as exc:
+        return jsonify({"success": False, "error": str(exc)}), 400
     if (merged.get("order_type") or "") == "longitudinal":
         try:
             _validate_longitudinal_peers(db, merged)
@@ -2213,6 +3524,8 @@ def api_update_order(order_id):
 
     params.append(order_id)
     db.execute(f"UPDATE orders SET {', '.join(sets)} WHERE id=?", params)
+    if new_status == "completed":
+        _archive_order_bams(db, order_id, row["sample_name"])
     db.commit()
     return jsonify({"success": True})
 
@@ -2226,9 +3539,24 @@ def api_start_order(order_id):
     order = dict_from_row(row)
     try:
         cid = start_analysis(
-            order, force=False, resume=True, started_by_user_id=session.get("user_id") or "",
+            order,
+            force=False,
+            resume=True,
+            started_by_user_id=session.get("user_id") or "",
+            queue_if_busy=True,
         )
-        return jsonify({"success": True, "container_id": cid})
+        if cid is None:
+            return jsonify({
+                "success": True,
+                "queued": True,
+                "message": "실행 슬롯이 모두 사용 중이어서 대기열에 등록했습니다.",
+            })
+        return jsonify({
+            "success": True,
+            "queued": False,
+            "container_id": cid,
+            "message": "Nextflow 분석을 시작했습니다.",
+        })
     except Exception as e:
         now = datetime.now().isoformat()
         db.execute("UPDATE orders SET status='failed', error_message=?, updated_at=? WHERE id=?",
@@ -2453,6 +3781,8 @@ def api_report_status(order_id):
 
     params.append(order_id)
     db.execute(f"UPDATE orders SET {', '.join(sets)} WHERE id=?", params)
+    if new_status == "completed":
+        _archive_order_bams(db, order_id, row["sample_name"])
     db.commit()
     return jsonify({"success": True, "order_id": order_id, "status": new_status})
 
@@ -2524,6 +3854,12 @@ def api_promote_to_longitudinal(order_id):
         return jsonify({
             "success": False,
             "error": "분석 완료(completed) 상태의 오더만 Longitudinal로 변환할 수 있습니다.",
+        }), 400
+    service = _get_service(db, order.get("service_id") or "")
+    if not service or not service["supports_longitudinal"]:
+        return jsonify({
+            "success": False,
+            "error": "이 서비스는 Longitudinal 분석을 지원하지 않습니다.",
         }), 400
     if (order.get("order_type") or "") == "longitudinal":
         return jsonify({"success": False, "error": "이미 Longitudinal 오더입니다."}), 400
@@ -3725,16 +5061,32 @@ def _igv_disabled_response():
     return jsonify({"error": "IGV feature disabled"}), 404
 
 
-def _safe_resolve_under(root_real, rel_path):
-    """Resolve rel_path against root_real, ensuring no traversal. Returns abs path or None."""
+def _safe_resolve_under(root_real, rel_path, allowed_real_roots=None):
+    """Resolve a relative path and allow symlink targets only under approved roots."""
     if not root_real or not rel_path:
         return None
     if rel_path.startswith("/") or ".." in rel_path.replace("\\", "/").split("/"):
         return None
-    candidate = os.path.realpath(os.path.join(root_real, rel_path))
-    if not (candidate == root_real or candidate.startswith(root_real + os.sep)):
+    candidate = os.path.abspath(os.path.join(root_real, rel_path))
+    resolved = os.path.realpath(candidate)
+    roots = [os.path.realpath(p) for p in (allowed_real_roots or [root_real]) if p]
+    if not any(resolved == root or resolved.startswith(root + os.sep) for root in roots):
         return None
     return candidate
+
+
+_ARCHIVE_URL_PREFIX = "__archive__/"
+
+
+def _resolve_order_alignment_path(order, rel_path):
+    """Resolve an IGV path from results or this order's archive, rejecting foreign symlinks."""
+    archive_dir = _order_archive_dir(order)
+    if rel_path.startswith(_ARCHIVE_URL_PREFIX):
+        return _safe_resolve_under(
+            archive_dir, rel_path[len(_ARCHIVE_URL_PREFIX):], [archive_dir]
+        )
+    root = _order_results_root(order)
+    return _safe_resolve_under(root, rel_path, [root, archive_dir])
 
 
 # Heuristic: tokens that mark a BAM as "ancillary" (paraphase, SMN etc.).
@@ -3766,24 +5118,30 @@ def _try_index_bam(bam_abs):
     """Best-effort: run `samtools index` inside the analysis image to produce a BAI."""
     try:
         host_root = HOST_DIR
-        bam_real = os.path.realpath(bam_abs)
+        bam_abs = os.path.abspath(bam_abs)
         results_real = os.path.realpath(RESULTS_DIR)
-        if not bam_real.startswith(results_real + os.sep):
+        archive_real = os.path.realpath(BAM_ARCHIVE_DIR)
+        args = ["docker", "run", "--rm"]
+        if bam_abs.startswith(results_real + os.sep):
+            rel_from_base = os.path.relpath(bam_abs, os.path.realpath(BASE_DIR))
+            container_bam = f"/work_nxt/{rel_from_base}"
+            args.extend(["-v", f"{host_root}:/work_nxt"])
+        elif bam_abs.startswith(archive_real + os.sep) and BAM_BACKUP_HOST_DIR:
+            archive_rel = os.path.relpath(bam_abs, archive_real)
+            container_bam = f"/bam_archive/{archive_rel}"
+        else:
             return None
-        # Translate container path (/roche_nxt/...) to host path for the sibling docker run.
-        rel_from_base = os.path.relpath(bam_real, os.path.realpath(BASE_DIR))
-        host_bam = os.path.join(host_root, rel_from_base)
+        if BAM_BACKUP_HOST_DIR:
+            args.extend(["-v", f"{BAM_BACKUP_HOST_DIR}:{BAM_ARCHIVE_DIR}"])
         uid = subprocess.run(["id", "-u"], capture_output=True, text=True).stdout.strip()
         gid = subprocess.run(["id", "-g"], capture_output=True, text=True).stdout.strip()
+        args.extend([
+            "--user", f"{uid}:{gid}",
+            ANALYSIS_IMAGE,
+            "samtools", "index", container_bam,
+        ])
         subprocess.run(
-            [
-                "docker", "run", "--rm",
-                "--user", f"{uid}:{gid}",
-                "-v", f"{host_root}:/work_nxt",
-                ANALYSIS_IMAGE,
-                "samtools", "index",
-                f"/work_nxt/{rel_from_base}",
-            ],
+            args,
             capture_output=True, text=True, timeout=180,
         )
     except Exception:
@@ -3793,25 +5151,44 @@ def _try_index_bam(bam_abs):
 
 def _list_bam_tracks(order, auto_index=True):
     """Return (tracks, results_root_real). tracks: list of dicts."""
-    root_real = _order_results_root(order)
-    if not root_real:
+    root_real = _order_results_root(order, allow_missing=True)
+    archive_dir = _order_archive_dir(order)
+    if not root_real and not archive_dir:
         return [], None
-    sample = order["sample_name"]
     bams = []
-    for bam_abs in glob.glob(os.path.join(root_real, "**", "*.bam"), recursive=True):
-        bam_real = os.path.realpath(bam_abs)
-        if not bam_real.startswith(root_real + os.sep):
-            continue
-        bams.append(bam_real)
-    bams = sorted(set(bams), key=lambda p: (_bam_label_sort_key(p), -os.path.getmtime(p)))
+    if root_real:
+        for bam_abs in glob.glob(os.path.join(root_real, "**", "*.bam"), recursive=True):
+            rel = os.path.relpath(bam_abs, root_real).replace(os.sep, "/")
+            if not _resolve_order_alignment_path(order, rel):
+                continue
+            bams.append((bam_abs, rel))
+    if archive_dir:
+        for bam_abs in glob.glob(os.path.join(archive_dir, "**", "*.bam"), recursive=True):
+            archive_rel = os.path.relpath(bam_abs, archive_dir).replace(os.sep, "/")
+            bams.append((bam_abs, _ARCHIVE_URL_PREFIX + archive_rel))
+    unique = {}
+    for bam_abs, rel in bams:
+        unique.setdefault(os.path.realpath(bam_abs), (bam_abs, rel))
+    bams = sorted(
+        unique.values(), key=lambda item: (_bam_label_sort_key(item[0]), -os.path.getmtime(item[0]))
+    )
 
     tracks = []
-    for bam_abs in bams:
+    for bam_abs, rel_bam in bams:
         bai_abs = _find_bai_for(bam_abs)
         if not bai_abs and auto_index:
             bai_abs = _try_index_bam(bam_abs)
-        rel_bam = os.path.relpath(bam_abs, root_real).replace(os.sep, "/")
-        rel_bai = os.path.relpath(bai_abs, root_real).replace(os.sep, "/") if bai_abs else None
+        if bai_abs:
+            if archive_dir and os.path.abspath(bai_abs).startswith(
+                os.path.realpath(archive_dir) + os.sep
+            ):
+                rel_bai = _ARCHIVE_URL_PREFIX + os.path.relpath(
+                    bai_abs, archive_dir
+                ).replace(os.sep, "/")
+            else:
+                rel_bai = os.path.relpath(bai_abs, root_real).replace(os.sep, "/")
+        else:
+            rel_bai = None
         name = os.path.basename(bam_abs)
         ancillary = any(tok in name.lower() for tok in _ANCILLARY_TOKENS)
         tracks.append({
@@ -3858,7 +5235,7 @@ def api_index_bam(order_id):
     order = dict_from_row(row)
     rel = (request.json or {}).get("rel_path", "") if request.is_json else request.form.get("rel_path", "")
     root_real = _order_results_root(order)
-    abs_bam = _safe_resolve_under(root_real, rel)
+    abs_bam = _resolve_order_alignment_path(order, rel)
     if not abs_bam or not os.path.isfile(abs_bam) or not abs_bam.endswith(".bam"):
         return jsonify({"success": False, "error": "BAM not found"}), 404
     bai_abs = _try_index_bam(abs_bam)
@@ -3866,7 +5243,14 @@ def api_index_bam(order_id):
         return jsonify({"success": False, "error": "samtools index failed"}), 500
     return jsonify({
         "success": True,
-        "index_rel_path": os.path.relpath(bai_abs, root_real).replace(os.sep, "/"),
+        "index_rel_path": (
+            _ARCHIVE_URL_PREFIX + os.path.relpath(
+                bai_abs, _order_archive_dir(order)
+            ).replace(os.sep, "/")
+            if _order_archive_dir(order)
+            and os.path.abspath(bai_abs).startswith(_order_archive_dir(order) + os.sep)
+            else os.path.relpath(bai_abs, root_real).replace(os.sep, "/")
+        ),
     })
 
 
@@ -3971,8 +5355,7 @@ def api_order_file(order_id, filename):
     if not row:
         return jsonify({"error": "Order not found"}), 404
     order = dict_from_row(row)
-    root_real = _order_results_root(order)
-    abs_path = _safe_resolve_under(root_real, filename)
+    abs_path = _resolve_order_alignment_path(order, filename)
     if not abs_path or not os.path.isfile(abs_path):
         return jsonify({"error": "File not found"}), 404
     # Allowlist: only alignment tracks via this endpoint.
@@ -4234,9 +5617,17 @@ def write_env_file(env):
 @app.route("/api/settings")
 def api_get_settings():
     settings = get_all_settings()
+    db = get_db()
+    rna_service = db.execute(
+        "SELECT is_active FROM services WHERE id='rna'"
+    ).fetchone()
+    settings["rna_panel_enabled"] = bool(rna_service and rna_service["is_active"])
     env = read_env_file()
     settings["fastq_host_dir"] = env.get("FASTQ_HOST_DIR", FASTQ_HOST_DIR)
     settings["bed_host_dir"] = env.get("BED_HOST_DIR", BED_HOST_DIR)
+    settings["bam_backup_host_dir"] = env.get(
+        "BAM_BACKUP_HOST_DIR", BAM_BACKUP_HOST_DIR
+    )
     settings["max_cpus"] = env.get("MAX_CPUS", "0")
     settings["max_memory"] = env.get("MAX_MEMORY", "0")
     settings["max_concurrent_samples"] = env.get("MAX_CONCURRENT_SAMPLES", "0")
@@ -4279,8 +5670,8 @@ def api_get_settings():
     }
     for k, v in {**_sr_defaults, **_la_defaults, **_bl_defaults}.items():
         settings.setdefault(k, v)
-    settings.setdefault("longitudinal_enabled", "true")
-    settings.setdefault("panels_enabled", "exome")
+    settings.pop("longitudinal_enabled", None)
+    settings.pop("panels_enabled", None)
     # RNA pipeline reference paths (empty = auto-resolve from nextflow.config genomes block)
     settings.setdefault("rna_star_index", "")
     settings.setdefault("rna_gtf", "")
@@ -4297,6 +5688,18 @@ def api_save_settings():
         return jsonify({"success": False, "error": "관리자만 설정을 변경할 수 있습니다."}), 403
     data = request.json
     db = get_db()
+    # Retired v1 global switches: service.panel_type and the Lymphoma workflow
+    # now determine availability for every order.
+    data.pop("longitudinal_enabled", None)
+    data.pop("panels_enabled", None)
+    if "rna_panel_enabled" in data:
+        enabled = data.pop("rna_panel_enabled")
+        if isinstance(enabled, str):
+            enabled = enabled.strip().lower() in ("true", "1", "yes", "on")
+        db.execute(
+            "UPDATE services SET is_active=?, updated_at=? WHERE id='rna'",
+            (int(bool(enabled)), datetime.now().isoformat()),
+        )
 
     restart_needed = False
     env = None
@@ -4322,6 +5725,22 @@ def api_save_settings():
             BED_HOST_DIR = new_dir
             restart_needed = True
 
+    if "bam_backup_host_dir" in data:
+        new_dir = str(data.pop("bam_backup_host_dir") or "").strip()
+        if new_dir and (
+            not os.path.isabs(new_dir) or os.path.normpath(new_dir) == os.path.sep
+        ):
+            return jsonify({
+                "success": False,
+                "error": "BAM 백업 디렉터리는 루트(/)가 아닌 절대경로여야 합니다.",
+            }), 400
+        env = env or read_env_file()
+        env["BAM_BACKUP_HOST_DIR"] = new_dir
+        os.environ["BAM_BACKUP_HOST_DIR"] = new_dir
+        global BAM_BACKUP_HOST_DIR
+        BAM_BACKUP_HOST_DIR = new_dir
+        restart_needed = True
+
     for env_key in ["max_cpus", "max_memory", "max_concurrent_samples"]:
         if env_key in data:
             val = str(data.pop(env_key)).strip()
@@ -4335,6 +5754,37 @@ def api_save_settings():
 
     if "default_reference" in data:
         data["default_reference"] = data["default_reference"] if data["default_reference"] in ("hg38", "hg19") else "hg38"
+        default_reference = data["default_reference"]
+        default_presets = db.execute(
+            "SELECT id,service_id,config_json FROM service_presets WHERE is_default=1"
+        ).fetchall()
+        preset_updates = []
+        try:
+            for preset in default_presets:
+                config = _normalize_preset_config(json.loads(preset["config_json"] or "{}"))
+                _validate_reference_bed_compatibility(
+                    default_reference,
+                    (
+                        ("Capture BED", config.get("bed_file")),
+                        ("Primary BED", config.get("bed_primary_file")),
+                        ("Bait Interval List", config.get("bed_bait_file")),
+                    ),
+                )
+                config["reference"] = default_reference
+                preset_updates.append((
+                    json.dumps(config, ensure_ascii=False, sort_keys=True),
+                    datetime.now().isoformat(),
+                    preset["id"],
+                ))
+        except (ValueError, TypeError, json.JSONDecodeError) as exc:
+            return jsonify({
+                "success": False,
+                "error": f"기본 Preset Reference를 변경할 수 없습니다: {exc}",
+            }), 400
+        db.executemany(
+            "UPDATE service_presets SET config_json=?,updated_at=? WHERE id=?",
+            preset_updates,
+        )
 
     for k, v in data.items():
         db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (k, str(v)))

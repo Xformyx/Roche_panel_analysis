@@ -78,7 +78,7 @@ tbody tr:hover{background:#F8FAFC}
 .page.active{display:block}
 
 /* ===== STAT CARDS ===== */
-.stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:24px}
+.stat-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:16px;margin-bottom:24px}
 .stat-card{background:var(--card);border-radius:var(--radius-lg);padding:20px;box-shadow:var(--shadow);cursor:pointer;transition:transform .15s,box-shadow .15s;border-left:4px solid transparent;position:relative;overflow:hidden}
 .stat-card:hover{transform:translateY(-2px);box-shadow:var(--shadow-md)}
 .stat-card .stat-value{font-size:2rem;font-weight:700;line-height:1}
@@ -89,6 +89,7 @@ tbody tr:hover{background:#F8FAFC}
 .stat-card.green{border-left-color:var(--green)}.stat-card.green .stat-value{color:var(--green)}.stat-card.green .stat-icon{background:var(--green-bg);color:var(--green)}
 .stat-card.red{border-left-color:var(--red)}.stat-card.red .stat-value{color:var(--red)}.stat-card.red .stat-icon{background:var(--red-bg);color:var(--red)}
 .stat-card.teal{border-left-color:var(--teal)}.stat-card.teal .stat-value{color:var(--teal)}.stat-card.teal .stat-icon{background:var(--teal-bg);color:var(--teal)}
+.stat-card.amber{border-left-color:var(--yellow)}.stat-card.amber .stat-value{color:#B45309}.stat-card.amber .stat-icon{background:var(--yellow-bg);color:#B45309}
 
 /* ===== SECTIONS ===== */
 .section{background:var(--card);border-radius:var(--radius-lg);box-shadow:var(--shadow);margin-bottom:24px;overflow:hidden}
@@ -111,6 +112,7 @@ tbody tr:hover{background:#F8FAFC}
 /* ===== STATUS BADGE ===== */
 .badge{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:99px;font-size:.75rem;font-weight:600;white-space:nowrap}
 .badge::before{content:'';width:6px;height:6px;border-radius:50%;flex-shrink:0}
+.badge-not_registered{background:#F1F5F9;color:var(--slate)}.badge-not_registered::before{background:var(--slate)}
 .badge-registered{background:#F1F5F9;color:var(--slate)}.badge-registered::before{background:var(--slate)}
 .badge-running{background:var(--blue-bg);color:var(--blue)}.badge-running::before{background:var(--blue);animation:pulse-dot 1.5s infinite}
 .badge-queued{background:var(--yellow-bg);color:var(--yellow)}.badge-queued::before{background:var(--yellow)}
@@ -131,6 +133,7 @@ tbody tr:hover{background:#F8FAFC}
 .btn-danger{background:var(--red);color:#fff}.btn-danger:hover{background:#DC2626}
 .btn-warning{background:#D97706;color:#fff;gap:6px}.btn-warning:hover{background:#B45309}
 .btn-secondary{background:#4B5563;color:#fff;gap:6px}.btn-secondary:hover{background:#374151}
+.btn-fastq{background:#7C3AED;color:#fff;border:1px solid #7C3AED;white-space:nowrap}.btn-fastq:hover{background:#6D28D9;border-color:#6D28D9}
 .btn-ghost{background:transparent;color:var(--text-light);padding:6px}.btn-ghost:hover{background:var(--bg);color:var(--text)}
 
 /* ===== FILTER TABS ===== */
@@ -145,6 +148,35 @@ tbody tr:hover{background:#F8FAFC}
 .order-search-bar{padding:0 20px 14px}
 .order-search-input{width:100%;max-width:420px;padding:9px 14px;border:1px solid var(--border);border-radius:var(--radius);font-size:.9rem;background:var(--card)}
 .order-search-input:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+.service-landing-head{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin-bottom:22px}
+.service-landing-head h2{font-size:1.35rem;margin-bottom:6px}.service-landing-head p{font-size:.78rem;color:var(--text-light)}
+.service-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.service-card{min-height:255px;border:1px solid var(--border);border-radius:11px;color:var(--text);padding:0;overflow:hidden;display:flex;flex-direction:column;background:#F8FAFC;box-shadow:none;transition:transform .15s,box-shadow .15s,border-color .15s;text-align:left}
+.service-card:hover{transform:translateY(-2px);box-shadow:var(--shadow);border-color:#CBD5E1}
+.service-card-main{flex:1;display:flex;flex-direction:column;align-items:flex-start;padding:18px 16px 16px;text-align:left}
+.service-card-icon{width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;margin-bottom:14px}.service-card-icon svg{width:17px;height:17px}
+.service-card-name{font-size:1rem;font-weight:750;line-height:1.25}.service-card-subtitle{font-size:.68rem;color:var(--text-muted);margin-top:3px}.service-card-desc{font-size:.72rem;min-height:48px;line-height:1.65;color:var(--text-light);margin-top:13px}
+.service-card-foot{border-top:1px solid var(--border);padding:12px 16px}.service-card-link{width:100%;display:flex;align-items:center;justify-content:space-between;background:transparent;color:var(--primary);font-size:.72rem;font-weight:700;padding:0}.service-card-link span:last-child{font-size:1rem}
+.service-list-head{display:flex;align-items:center;gap:10px;padding:14px 20px;border-bottom:1px solid var(--border)}
+.service-list-head h2{font-size:1rem}.service-list-head .spacer{flex:1}.service-context-badge{padding:4px 10px;border-radius:99px;color:#fff;font-size:.76rem;font-weight:700}
+.list-view-switch{display:inline-flex;border:1px solid var(--border);border-radius:7px;overflow:hidden;background:var(--bg)}.list-view-switch button{padding:7px 11px;background:transparent;color:var(--text-light);font-size:.72rem;font-weight:650;border-right:1px solid var(--border)}.list-view-switch button:last-child{border-right:0}.list-view-switch button.active{background:var(--primary);color:#fff}
+.service-quick-filter{display:none;align-items:center;gap:9px;padding:0 20px 14px;flex-wrap:wrap;font-size:.8rem;color:var(--text-light)}
+.service-quick-filter.show{display:flex}.service-filter-check{display:inline-flex;align-items:center;gap:5px;cursor:pointer}.service-filter-check input{width:15px;height:15px}
+.service-order-banner{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--border);background:var(--bg);border-radius:8px;margin-bottom:16px}
+.service-order-dot{width:12px;height:12px;border-radius:50%}.preset-summary{font-size:.74rem;color:var(--text-light);line-height:1.55;margin-top:7px;white-space:pre-wrap}
+.preset-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px}.preset-list{display:grid;gap:10px}
+.preset-row{border:1px solid var(--border);border-radius:8px;padding:12px;display:flex;align-items:center;gap:12px}.preset-row-main{flex:1}.preset-row-title{font-size:.88rem;font-weight:700}.preset-row-meta{font-size:.72rem;color:var(--text-muted);margin-top:3px}
+.preset-editor{border:1px solid var(--border);border-radius:8px;padding:16px;margin-top:16px;background:var(--bg)}
+.analysis-choice-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.analysis-choice{border:2px solid var(--border);border-radius:12px;padding:20px;text-align:left;background:#fff;transition:.15s}.analysis-choice:hover{border-color:var(--primary);background:var(--primary-light)}.analysis-choice h3{font-size:1rem;margin-bottom:7px}.analysis-choice p{font-size:.78rem;color:var(--text-light);line-height:1.5}.analysis-choice .choice-flow{font-size:.72rem;font-weight:700;color:var(--primary);margin-top:12px}
+.wizard-steps{display:flex;align-items:center;gap:8px;margin-bottom:18px}.wizard-step{display:flex;align-items:center;gap:6px;font-size:.78rem;color:var(--text-muted);font-weight:600}.wizard-step span{width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--border)}.wizard-step.active{color:var(--primary)}.wizard-step.active span{background:var(--primary);color:#fff}.wizard-line{height:1px;background:var(--border);flex:1}
+.paired-samples{display:grid;grid-template-columns:1fr 1fr;gap:14px}.sample-role-card{border:2px solid var(--border);border-radius:10px;padding:14px}.sample-role-card.baseline{border-color:#93C5FD}.sample-role-card.germline{border-color:#A7F3D0}.sample-role-head{display:flex;gap:10px;align-items:flex-start;margin-bottom:12px}.sample-role-num{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--primary);color:#fff;font-weight:700;flex-shrink:0}.sample-role-title{font-size:.9rem;font-weight:750}.sample-role-desc{font-size:.7rem;color:var(--text-muted);line-height:1.4;margin-top:2px}
+.case-list-table .role-state{display:flex;flex-direction:column;gap:3px}.case-list-table .role-state small{color:var(--text-muted)}.case-list-table th{white-space:nowrap}.case-status-na{color:var(--text-muted);font-size:.72rem}.case-readiness{display:inline-flex;padding:4px 9px;border-radius:99px;font-size:.72rem;font-weight:700}.case-ready{background:var(--green-bg);color:#047857}.case-wait{background:#FEF3C7;color:#92400E}.case-progress{background:var(--primary-light);color:var(--primary-dark)}.case-fail{background:var(--red-bg);color:var(--red)}.case-stopped{background:var(--gray-bg);color:var(--gray)}
+.case-detail-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:20px}.case-patient h2{font-size:1.2rem}.case-patient p{font-size:.78rem;color:var(--text-light);margin-top:5px}.case-progress-rail{display:grid;grid-template-columns:repeat(4,1fr);padding:18px 20px;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}.case-stage{text-align:center;position:relative;font-size:.74rem;color:var(--text-muted)}.case-stage:before{content:'';position:absolute;top:13px;left:-50%;width:100%;height:2px;background:var(--border)}.case-stage:first-child:before{display:none}.case-stage-dot{width:28px;height:28px;border-radius:50%;margin:0 auto 7px;background:var(--border);display:flex;align-items:center;justify-content:center;font-weight:700}.case-stage.done .case-stage-dot{background:var(--green);color:#fff}.case-stage.active .case-stage-dot{background:var(--primary);color:#fff}.case-stage.active{color:var(--primary);font-weight:700}
+.reference-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:20px}.reference-card{border:1px solid var(--border);border-radius:9px;padding:14px;cursor:pointer;transition:border-color .15s,box-shadow .15s}.reference-card:hover,.reference-card.log-open{border-color:#93C5FD;box-shadow:0 0 0 2px rgba(37,99,235,.08)}.reference-card h3{font-size:.88rem;margin-bottom:9px}.reference-meta{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;font-size:.76rem}.reference-meta dt{color:var(--text-muted)}.reference-meta dd{font-weight:600}.case-log-hint{display:flex;align-items:center;gap:4px;margin-top:10px;color:var(--primary);font-size:.7rem;font-weight:650}.case-log-hint svg{width:13px;height:13px;transition:transform .15s}.reference-card.log-open .case-log-hint svg{transform:rotate(180deg)}.case-inline-log{margin:0 20px 20px;border-radius:9px;overflow:hidden;background:#111827;border:1px solid #1F2937}.case-inline-log-head{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;color:#E5E7EB;background:#1F2937;font-size:.78rem;font-weight:700}.case-inline-log-head button{background:transparent;color:#9CA3AF;font-size:.72rem}.case-inline-log-head button:hover{color:#fff}.case-inline-log-body{margin:0;padding:14px;min-height:110px;max-height:340px;overflow:auto;color:#D1D5DB;font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-word}.case-analysis-progress{margin-top:12px}.case-analysis-progress-label{display:flex;align-items:center;justify-content:space-between;font-size:.72rem;color:var(--primary);font-weight:700;margin-bottom:6px}.case-analysis-progress-track{height:7px;border-radius:99px;background:var(--blue-bg);overflow:hidden}.case-analysis-progress-bar{height:100%;width:38%;border-radius:99px;background:var(--primary);animation:case-progress-slide 1.4s ease-in-out infinite}@keyframes case-progress-slide{0%{transform:translateX(-110%)}100%{transform:translateX(300%)}}
+.followup-section{padding:0 20px 20px}.followup-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.followup-timeline{border-left:2px solid var(--border);margin-left:11px;padding-left:20px}.followup-item{position:relative;border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:10px}.followup-item:before{content:'';position:absolute;width:10px;height:10px;border-radius:50%;background:var(--primary);left:-26px;top:18px}.followup-title{display:flex;align-items:center;gap:8px;font-size:.84rem;font-weight:700}.followup-meta{font-size:.73rem;color:var(--text-muted);margin-top:5px}
+@media(max-width:760px){.analysis-choice-grid,.paired-samples,.reference-grid{grid-template-columns:1fr}.case-progress-rail{grid-template-columns:repeat(2,1fr);gap:14px}.case-stage:before{display:none}}
+@media(max-width:1050px){.service-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.service-grid{grid-template-columns:1fr}.service-card{min-height:190px}}
 .sortable-th{cursor:pointer;user-select:none;white-space:nowrap}
 .sortable-th:hover{color:var(--primary)}
 .sort-arrow{display:inline-block;font-size:.65rem;margin-left:4px;min-width:1em;opacity:.85;vertical-align:middle}
@@ -689,6 +721,13 @@ tbody tr:hover{background:#F8FAFC}
           <div class="stat-value" id="stat-running">0</div>
           <div class="stat-label">실행 중</div>
         </div>
+        <div class="stat-card amber" onclick="filterOrdersByStatus('queued')">
+          <div class="stat-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 16 14"/></svg>
+          </div>
+          <div class="stat-value" id="stat-queued">0</div>
+          <div class="stat-label">실행 대기</div>
+        </div>
         <div class="stat-card red" onclick="filterOrdersByStatus('failed')">
           <div class="stat-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
@@ -702,6 +741,25 @@ tbody tr:hover{background:#F8FAFC}
           </div>
           <div class="stat-value" id="stat-completed">0</div>
           <div class="stat-label">완료</div>
+        </div>
+      </div>
+
+      <!-- Analysis Queue -->
+      <div class="section" id="dashboardQueueSection">
+        <div class="section-header">
+          <div class="section-title">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 16 14"/></svg>
+            분석 대기열
+          </div>
+          <span style="font-size:.75rem;color:var(--text-muted)">실행 슬롯이 비면 순서대로 자동 시작됩니다.</span>
+        </div>
+        <div style="overflow-x:auto">
+          <table>
+            <thead><tr><th style="width:70px">순번</th><th>오더명</th><th>서비스</th><th>샘플</th><th>대기 시작</th></tr></thead>
+            <tbody id="dashboardQueueBody">
+              <tr><td colspan="5" class="empty-state"><p>대기 중인 분석이 없습니다.</p></td></tr>
+            </tbody>
+          </table>
         </div>
       </div>
 
@@ -733,6 +791,10 @@ tbody tr:hover{background:#F8FAFC}
               <div class="resource-bar-bg"><div class="resource-bar-fill green" id="diskFastqBar" style="width:0%"></div></div>
             </div>
             <div class="resource-item">
+              <div class="resource-label"><span>디스크 (Bam)</span><span id="diskBamDetail">-- / -- GB</span></div>
+              <div class="resource-bar-bg"><div class="resource-bar-fill green" id="diskBamBar" style="width:0%"></div></div>
+            </div>
+            <div class="resource-item">
               <div class="resource-label"><span>파이프라인 슬롯</span><span id="slotDetail">-- / --</span></div>
               <div class="resource-bar-bg"><div class="resource-bar-fill blue" id="slotBar" style="width:0%"></div></div>
             </div>
@@ -753,6 +815,7 @@ tbody tr:hover{background:#F8FAFC}
             <thead>
               <tr>
                 <th>오더명</th>
+                <th>서비스</th>
                 <th id="recentPanelColTh" style="display:none">Panel</th>
                 <th>샘플</th>
                 <th>상태</th>
@@ -760,7 +823,7 @@ tbody tr:hover{background:#F8FAFC}
               </tr>
             </thead>
             <tbody id="recentActivityBody">
-              <tr><td colspan="4" class="empty-state"><p>데이터를 불러오는 중...</p></td></tr>
+              <tr><td colspan="5" class="empty-state"><p>데이터를 불러오는 중...</p></td></tr>
             </tbody>
           </table>
         </div>
@@ -769,9 +832,66 @@ tbody tr:hover{background:#F8FAFC}
 
     <!-- ==================== ORDERS PAGE ==================== -->
     <div class="page" id="page-orders">
+      <div id="serviceLandingView">
+        <div class="service-landing-head">
+          <div><h2>분석할 패널을 선택하세요</h2><p>패널(서비스)을 선택하면 해당 오더 목록으로 이동하며, 새로운 오더를 생성하고 분석을 진행할 수 있습니다.</p></div>
+          <button class="btn btn-outline" onclick="openAllServicesList()">전체 목록</button>
+        </div>
+        <div class="service-grid" id="serviceCardGrid">
+          <div class="empty-state" style="grid-column:1/-1"><p>서비스를 불러오는 중...</p></div>
+        </div>
+      </div>
+      <div id="caseListView" style="display:none">
+        <div class="section">
+          <div class="service-list-head">
+            <button class="btn btn-ghost btn-sm" onclick="showServiceLanding()">← 서비스 선택</button>
+            <span class="service-context-badge" id="caseServiceContextBadge" style="background:#2563EB">서비스</span>
+            <h2>Longitudinal 오더</h2>
+            <div class="spacer"></div>
+          </div>
+          <div style="padding:12px 20px;color:var(--text-light);font-size:.78rem;border-bottom:1px solid var(--border)">Baseline cfDNA와 Germline Blood를 한 환자 Case로 묶고, 이후 cfDNA Follow-up 이력을 회차별로 관리합니다.</div>
+          <div class="filter-bar">
+            <div class="list-view-switch" aria-label="목록 보기 방식">
+              <button type="button" onclick="openServiceList(selectedServiceId)">Somatic 오더</button>
+              <button class="active" type="button">Longitudinal 오더</button>
+            </div>
+            <div class="spacer"></div>
+            <button class="btn btn-primary" onclick="openLongitudinalServiceStart()">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              오더 등록
+            </button>
+          </div>
+          <div style="overflow:auto">
+            <table class="case-list-table">
+              <thead><tr><th>환자 / 차트번호</th><th>분석 유형</th><th>Baseline</th><th>Germline</th><th>Follow-up #1</th><th>Follow-up #2</th><th>Follow-up #3</th><th>준비 상태</th><th>최근 업데이트</th></tr></thead>
+              <tbody id="caseListBody"><tr><td colspan="9" class="empty-state"><p>Case를 불러오는 중...</p></td></tr></tbody>
+            </table>
+          </div>
+          <div id="legacyLongitudinalSection" style="display:none;border-top:1px solid var(--border)">
+            <div style="padding:14px 20px 8px"><strong style="font-size:.84rem">기존 방식 Longitudinal 오더</strong><p style="font-size:.72rem;color:var(--text-muted);margin-top:3px">Case 도입 전에 등록되어 환자 Case에 연결되지 않은 오더입니다.</p></div>
+            <div style="overflow:auto"><table><thead><tr><th>오더명</th><th>환자</th><th>샘플</th><th>차트번호</th><th>상태</th><th>등록일</th></tr></thead><tbody id="legacyLongitudinalBody"></tbody></table></div>
+          </div>
+        </div>
+      </div>
+      <div id="caseDetailView" style="display:none">
+        <div class="section" id="caseDetailContent"></div>
+      </div>
+      <div id="orderListView" style="display:none">
       <div class="section">
+        <div class="service-list-head">
+          <button class="btn btn-ghost btn-sm" onclick="showServiceLanding()">← 서비스 선택</button>
+          <span class="service-context-badge" id="serviceContextBadge">전체 서비스</span>
+          <h2 id="serviceListTitle">전체 오더</h2>
+          <div class="spacer"></div>
+        </div>
+        <div id="somaticServiceGuide" style="display:none;padding:12px 20px;color:var(--text-light);font-size:.78rem;border-bottom:1px solid var(--border)">혈장 cfDNA에서 체세포 변이를 분석하는 단일 오더를 등록하고 결과를 관리합니다.</div>
         <!-- Filter bar -->
         <div class="filter-bar">
+          <div class="list-view-switch" id="longitudinalListViewSwitch" style="display:none" aria-label="목록 보기 방식">
+            <button class="active" type="button">Somatic 오더</button>
+            <button type="button" onclick="openLongitudinalCases()">Longitudinal 오더</button>
+          </div>
+          <div class="filter-group-sep" id="longitudinalFilterSep" style="display:none"></div>
           <!-- 상태 필터 그룹 -->
           <button class="filter-btn active" data-status="" onclick="setOrderFilter(this,'')">전체</button>
           <button class="filter-btn" data-status="registered" onclick="setOrderFilter(this,'registered')">등록</button>
@@ -779,20 +899,19 @@ tbody tr:hover{background:#F8FAFC}
           <button class="filter-btn" data-status="completed" onclick="setOrderFilter(this,'completed')">완료</button>
           <button class="filter-btn" data-status="failed" onclick="setOrderFilter(this,'failed')">실패</button>
           <button class="filter-btn" data-status="cancelled" onclick="setOrderFilter(this,'cancelled')">취소</button>
-          <!-- Panel 필터 그룹 (둘 다 활성화된 경우에만 표시) -->
-          <div class="filter-group-sep" id="panelFilterSep" style="display:none"></div>
-          <button class="filter-btn" id="panelFilterAll" data-panel="" onclick="setPanelFilter(this,'')" style="display:none">전체 Panel</button>
-          <button class="filter-btn" id="panelFilterExome" data-panel="exome" onclick="setPanelFilter(this,'exome')" style="display:none">Exome</button>
-          <button class="filter-btn" id="panelFilterRna" data-panel="rna" onclick="setPanelFilter(this,'rna')" style="display:none">RNA</button>
           <div class="spacer"></div>
-          <button class="btn btn-primary" onclick="openCreateModal()">
+          <button class="btn btn-primary" id="orderListCreateBtn" onclick="openOrderRegistration()">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-            오더 생성
+            오더 등록
           </button>
         </div>
 
         <div class="order-search-bar">
           <input type="search" id="orderSearchInput" class="order-search-input" placeholder="검색 (오더명, 환자이름, 샘플이름, 차트번호)" autocomplete="off" oninput="onOrderSearchInput()">
+        </div>
+        <div class="service-quick-filter" id="serviceQuickFilter">
+          <strong>서비스 빠른 필터</strong>
+          <span id="serviceQuickFilterChecks"></span>
         </div>
 
         <!-- Order table -->
@@ -801,9 +920,10 @@ tbody tr:hover{background:#F8FAFC}
             <thead>
               <tr>
                 <th>오더명</th>
-                <th id="panelColTh" style="display:none">Panel</th>
+                <th id="serviceColTh" style="display:none">서비스</th>
                 <th>환자</th>
                 <th>샘플</th>
+                <th id="roleColTh" style="display:none">검체 역할</th>
                 <th>차트번호</th>
                 <th>상태</th>
                 <th class="sortable-th" onclick="toggleOrderSort('created_at')">오더생성일시<span class="sort-arrow" id="sortArrowCreated"></span></th>
@@ -840,6 +960,7 @@ tbody tr:hover{background:#F8FAFC}
           </div>
           <div class="log-body" id="logBody"></div>
         </div>
+      </div>
       </div>
     </div>
 
@@ -919,6 +1040,9 @@ tbody tr:hover{background:#F8FAFC}
           <button class="setup-tab-btn" data-stab="general" onclick="switchSetupTab('general',this)">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="12" y1="17" x2="12" y2="21"/></svg>일반 설정
           </button>
+          <button class="setup-tab-btn" data-stab="services" onclick="switchSetupTab('services',this)">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>서비스 Preset
+          </button>
           <button id="setupTabBaseline" class="setup-tab-btn" data-stab="baseline" onclick="switchSetupTab('baseline',this)">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3H5a2 2 0 0 0-2 2v4m6-6h10a2 2 0 0 1 2 2v4M9 3v18m0 0h10a2 2 0 0 0 2-2V9M9 21H5a2 2 0 0 1-2-2V9m0 0h18"/></svg>Exome 파라미터
           </button>
@@ -988,39 +1112,25 @@ tbody tr:hover{background:#F8FAFC}
                 일반 설정
               </div>
               <div class="form-grid" style="align-items:start">
-                <div class="form-group">
+                <div class="form-group full">
                   <label>기본 레퍼런스</label>
                   <select id="set-default_reference">
                     <option value="hg38">hg38 (GRCh38)</option>
                     <option value="hg19">hg19 (GRCh37)</option>
                   </select>
                 </div>
-                <div class="form-group">
-                  <label>Longitudinal 분석 사용</label>
-                  <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:6px">
-                    <input type="checkbox" id="set-longitudinal_enabled" checked onchange="onLongitudinalSettingToggle()" style="width:16px;height:16px">
-                    <span style="font-size:.85rem;font-weight:500">사용</span>
-                  </label>
-                  <span style="font-size:.7rem;color:var(--text-muted);display:block;margin-top:4px;line-height:1.4">끄면 Longitudinal 전용 UI가 숨겨집니다. 기존 완료 오더 결과는 그대로 유지됩니다.</span>
-                </div>
               </div>
-              <div style="margin-top:20px">
-                <label style="font-size:.82rem;font-weight:600;display:block;margin-bottom:10px">Panel 종류</label>
-                <div style="display:flex;flex-direction:column;gap:8px">
-                  <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
-                    <input type="checkbox" id="set-panel-exome" onchange="onPanelSettingChange()" style="width:16px;height:16px">
-                    <span style="font-size:.85rem;font-weight:500">Exome Panel</span>
-                    <span style="font-size:.75rem;color:var(--text-muted)">(ctDNA / 변이 분석)</span>
-                  </label>
-                  <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
-                    <input type="checkbox" id="set-panel-rna" onchange="onPanelSettingChange()" style="width:16px;height:16px">
-                    <span style="font-size:.85rem;font-weight:500">RNA Panel</span>
-                    <span style="font-size:.75rem;color:var(--text-muted)">(RNAseq 발현 분석)</span>
-                  </label>
+              <div class="toggle-row" style="margin-top:16px">
+                <div class="toggle-info">
+                  <div class="toggle-label">RNA Panel 사용</div>
+                  <div class="toggle-desc">켜면 오더 관리에 ‘RNA 분석’ 카드가 추가되고 RNA 분석 파라미터 탭을 사용할 수 있습니다.</div>
                 </div>
-                <span id="panel-setting-warn" style="font-size:.72rem;color:var(--red);display:none;margin-top:6px">최소 하나 이상의 Panel을 선택해야 합니다.</span>
-                <span style="font-size:.7rem;color:var(--text-muted);display:block;margin-top:6px;line-height:1.4">둘 다 선택하면 오더 생성 시 Panel 종류를 선택합니다. 하나만 선택하면 해당 Panel로 자동 설정됩니다.</span>
+                <label class="toggle-switch">
+                  <input type="checkbox" id="set-rna_panel_enabled" onchange="applyPanelSettingsTabs()">
+                  <span class="toggle-slider"></span>
+                </label>
               </div>
+              <p style="font-size:.72rem;color:var(--text-muted);margin-top:10px;line-height:1.45">Longitudinal은 Lymphoma 서비스에서 항상 사용할 수 있습니다. 각 서비스의 실행 파이프라인 유형은 서비스 Preset 탭에서 관리합니다.</p>
             </div>
 
             <!-- File paths & work cleanup (single toggle: delete_intermediate drives Nextflow cleanup) -->
@@ -1050,6 +1160,11 @@ tbody tr:hover{background:#F8FAFC}
                   <label>BED 파일 디렉토리 (호스트)</label>
                   <input type="text" id="set-bed_host_dir" placeholder="/home/ken/Roche/data/bed/hg38">
                   <span style="font-size:.72rem;color:var(--text-muted);margin-top:4px;display:block">.env 파일의 BED_HOST_DIR에 저장됩니다. 변경 후 컨테이너를 재시작해야 적용됩니다.</span>
+                </div>
+                <div class="form-group" style="margin-top:12px">
+                  <label>BAM 백업 디렉토리 (호스트)</label>
+                  <input type="text" id="set-bam_backup_host_dir" placeholder="/mnt/roche_bam_archive">
+                  <span style="font-size:.72rem;color:var(--text-muted);margin-top:4px;display:block">설정하면 분석 완료 후 BAM·BAI를 오더별로 이동하고 IGV·QC·Longitudinal에서 계속 연결합니다. 비워두면 이동하지 않습니다. 변경 후 서비스 재시작이 필요합니다.</span>
                 </div>
               </div>
             </div>
@@ -1092,6 +1207,71 @@ tbody tr:hover{background:#F8FAFC}
               </button>
             </div>
             </div><!-- /stab-general -->
+
+            <!-- ===================== TAB: 서비스 Preset ===================== -->
+            <div class="setup-tab-panel tab-narrow" id="stab-services">
+              <div class="form-section">
+                <div class="form-section-title">서비스 관리</div>
+                <p style="font-size:.78rem;color:var(--text-muted);margin:-4px 0 14px;line-height:1.5">랜딩 카드에 표시할 서비스를 추가·수정하고 노출 순서를 관리합니다. 비활성화해도 기존 오더와 Preset은 보존됩니다.</p>
+                <div style="display:flex;justify-content:flex-end;margin-bottom:10px"><button class="btn btn-primary btn-sm service-admin-action" onclick="openServiceEditor()">+ 서비스 추가</button></div>
+                <div class="preset-list" id="serviceDefinitionList"><div class="empty-state"><p>서비스 정보를 불러오는 중...</p></div></div>
+                <div class="preset-editor" id="serviceEditor" style="display:none">
+                  <input type="hidden" id="service-edit-original-id">
+                  <div class="form-grid">
+                    <div class="form-group"><label>서비스 ID *</label><input id="service-edit-id" type="text" placeholder="예: my_panel"><span style="font-size:.68rem;color:var(--text-muted)">생성 후 변경할 수 없습니다.</span></div>
+                    <div class="form-group"><label>영문 표시명 *</label><input id="service-edit-name_en" type="text"></div>
+                    <div class="form-group"><label>한글 표시명</label><input id="service-edit-name_ko" type="text"></div>
+                    <div class="form-group"><label>카드 부제</label><input id="service-edit-subtitle_ko" type="text"></div>
+                    <div class="form-group full"><label>카드 설명</label><textarea id="service-edit-description_ko" rows="2"></textarea></div>
+                    <div class="form-group"><label>색상</label><input id="service-edit-color" type="color" value="#2563EB"></div>
+                    <div class="form-group"><label>아이콘</label><select id="service-edit-icon"><option value="droplet">Droplet</option><option value="network">Network</option><option value="target">Target</option><option value="dna">DNA</option></select></div>
+                    <div class="form-group"><label>Panel 유형</label><select id="service-edit-panel_type"><option value="exome">Exome</option><option value="rna">RNA</option></select></div>
+                    <div class="form-group"><label>Workflow</label><select id="service-edit-workflow_type"><option value="exome">Exome</option><option value="rna">RNA</option><option value="lymphoma">Longitudinal Case/MRD</option></select></div>
+                    <div class="form-group"><label>표시 순서</label><input id="service-edit-display_order" type="number" min="0"></div>
+                    <div class="form-group"><label>상태</label><label style="display:flex;align-items:center;gap:7px;margin-top:7px"><input id="service-edit-is_active" type="checkbox" style="width:16px;height:16px" checked> 랜딩에 표시</label></div>
+                    <div class="form-group"><label>Longitudinal 지원</label><label style="display:flex;align-items:center;gap:7px;margin-top:7px"><input id="service-edit-supports_longitudinal" type="checkbox" style="width:16px;height:16px"> 지원</label></div>
+                  </div>
+                  <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><button class="btn btn-outline btn-sm" onclick="closeServiceEditor()">취소</button><button class="btn btn-primary btn-sm service-admin-action" onclick="saveServiceDefinition()">서비스 저장</button></div>
+                </div>
+              </div>
+              <div class="form-section">
+                <div class="form-section-title">서비스별 분석 Preset</div>
+                <p style="font-size:.78rem;color:var(--text-muted);margin:-4px 0 14px;line-height:1.5">서비스마다 여러 BED/QC preset을 관리합니다. 기본 preset은 새 오더에서 자동 선택되며, 기존 오더에는 선택 당시 값이 보존됩니다.</p>
+                <div class="preset-toolbar">
+                  <label style="font-size:.8rem;font-weight:600">서비스</label>
+                  <select id="presetServiceSelect" onchange="renderServicePresetList()" style="max-width:280px"></select>
+                  <button type="button" class="btn btn-primary btn-sm preset-admin-action" onclick="openPresetEditor()">+ Preset 추가</button>
+                </div>
+                <div class="preset-list" id="servicePresetList"><div class="empty-state"><p>서비스 정보를 불러오는 중...</p></div></div>
+                <div class="preset-editor" id="presetEditor" style="display:none">
+                  <input type="hidden" id="preset-edit-id">
+                  <div class="form-grid">
+                    <div class="form-group"><label>Preset 이름 *</label><input id="preset-edit-name" type="text"></div>
+                    <div class="form-group"><label>기본 Preset</label><label style="display:flex;align-items:center;gap:7px;margin-top:7px"><input id="preset-edit-default" type="checkbox" style="width:16px;height:16px"> 기본값으로 사용</label></div>
+                    <div class="form-group"><label>레퍼런스</label><select id="preset-edit-reference"><option value="hg38">hg38</option><option value="hg19">hg19</option></select></div>
+                    <div class="form-group"><label>AF Threshold</label><input id="preset-edit-af_threshold" type="number" step="0.0001" min="0" max="1"></div>
+                    <div class="form-group"><label>UMI</label><select id="preset-edit-use_umi"><option value="">전역 설정 따름</option><option value="Y">사용</option><option value="N">사용 안 함</option></select></div>
+                    <div class="form-group"><label>UMI Read Structure</label><input id="preset-edit-umi_read_structure" type="text"></div>
+                    <div class="form-group full"><label>Capture BED</label><input id="preset-edit-bed_file" type="text" placeholder="BED 루트 기준 상대 경로"></div>
+                    <div class="form-group full"><label>Primary BED</label><input id="preset-edit-bed_primary_file" type="text" placeholder="BED 루트 기준 상대 경로"></div>
+                    <div class="form-group full"><label>Bait Interval List</label><input id="preset-edit-bed_bait_file" type="text" placeholder="BED 루트 기준 상대 경로"></div>
+                    <div class="form-group full"><label>fastp 옵션</label><input id="preset-edit-fastp_options" type="text"></div>
+                    <div class="form-group"><label>Min Reads</label><input id="preset-edit-min_reads" type="number" min="1"></div>
+                    <div class="form-group"><label>Min Base Quality</label><input id="preset-edit-min_base_quality" type="number" min="0"></div>
+                    <div class="form-group"><label>Max Read Error Rate</label><input id="preset-edit-max_read_error_rate" type="number" step="0.001" min="0" max="1"></div>
+                    <div class="form-group"><label>Max Base Error Rate</label><input id="preset-edit-max_base_error_rate" type="number" step="0.01" min="0" max="1"></div>
+                    <div class="form-group"><label>Max No-call Fraction</label><input id="preset-edit-max_no_call_fraction" type="number" step="0.01" min="0" max="1"></div>
+                    <div class="form-group"><label>Subsampling</label><label style="display:flex;align-items:center;gap:7px;margin-top:7px"><input id="preset-edit-enable_subsampling" type="checkbox" style="width:16px;height:16px"> 사용</label></div>
+                    <div class="form-group"><label>Subsample 기준 (GB)</label><input id="preset-edit-subsample_threshold_gb" type="number" min="1"></div>
+                    <div class="form-group"><label>목표 Read 수</label><input id="preset-edit-seqtk_sample_size" type="number" min="1"></div>
+                  </div>
+                  <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
+                    <button class="btn btn-outline btn-sm" onclick="closePresetEditor()">취소</button>
+                    <button class="btn btn-primary btn-sm preset-admin-action" onclick="saveServicePreset()">저장</button>
+                  </div>
+                </div>
+              </div>
+            </div><!-- /stab-services -->
 
             <!-- ===================== TAB: Exome 파라미터 ===================== -->
             <div class="setup-tab-panel tab-narrow" id="stab-baseline">
@@ -1612,6 +1792,146 @@ tbody tr:hover{background:#F8FAFC}
 
 </div><!-- /appShell -->
 
+<!-- ===== LONGITUDINAL-CAPABLE SERVICE ANALYSIS CHOICE ===== -->
+<div class="modal-overlay" id="lymphomaChoiceModal">
+  <div class="modal" style="max-width:760px">
+    <div class="modal-head"><h2 id="longitudinalChoiceTitle">분석 시작</h2><button class="modal-close" onclick="closeLymphomaChoice()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
+    <div class="modal-body">
+      <p style="font-size:.82rem;color:var(--text-light);margin-bottom:16px">분석 목적을 먼저 선택하세요. Longitudinal 환자는 처음부터 Baseline과 Germline을 함께 등록합니다.</p>
+      <div class="analysis-choice-grid">
+        <button class="analysis-choice" onclick="startCaseWizard('somatic')"><h3>Somatic 분석</h3><p>혈장 cfDNA에서 체세포 변이를 분석합니다. 단일 오더로 진행합니다.</p><div class="choice-flow">cfDNA → Somatic Variant 결과</div></button>
+        <button class="analysis-choice" onclick="startCaseWizard('longitudinal')"><h3>Longitudinal 모니터링 (MRD)</h3><p>최초 Baseline cfDNA와 Germline Blood를 등록한 뒤, 추후 cfDNA를 반복 채혈해 추적합니다.</p><div class="choice-flow">Baseline + Germline → Follow-up 1, 2, 3...</div></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== LYMPHOMA CASE WIZARD ===== -->
+<div class="modal-overlay" id="caseWizardModal">
+  <div class="modal" style="max-width:920px">
+    <div class="modal-head"><h2 id="caseWizardTitle">Longitudinal Case 등록</h2><button class="modal-close" onclick="closeCaseWizard()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
+    <div class="modal-body">
+      <input type="hidden" id="case-analysis-mode">
+      <div class="wizard-steps"><div class="wizard-step active" id="caseStepMark1"><span>1</span>환자 정보</div><div class="wizard-line"></div><div class="wizard-step" id="caseStepMark2"><span>2</span>검체 등록</div><div class="wizard-line"></div><div class="wizard-step" id="caseStepMark3"><span>3</span>확인</div></div>
+      <div id="caseWizardStep1">
+        <div class="form-grid">
+          <div class="form-group"><label>차트번호 *</label><input id="case-chart_number" type="text" placeholder="병원 환자 식별번호"></div>
+          <div class="form-group"><label>환자명 *</label><input id="case-patient_name" type="text"></div>
+          <div class="form-group"><label>생년월일</label><input id="case-patient_dob" type="date"></div>
+          <div class="form-group"><label>진단명</label><input id="case-diagnosis" type="text" placeholder="예: DLBCL"></div>
+          <div class="form-group"><label>진료과</label><input id="case-department" type="text"></div>
+          <div class="form-group"><label>담당의</label><input id="case-doctor_name" type="text"></div>
+          <div class="form-group full"><label>의사 소견</label><textarea id="case-doctor_comment" rows="2" placeholder="특이사항 입력"></textarea></div>
+        </div>
+        <div style="margin-top:14px;padding:12px;background:var(--primary-light);border-radius:8px;font-size:.76rem;color:var(--primary-dark)" id="caseModeGuide"></div>
+      </div>
+      <div id="caseWizardStep2" style="display:none">
+        <div class="service-order-banner" style="margin-bottom:14px">
+          <div class="form-group" style="margin:0;min-width:220px">
+            <label>Case 공통 Reference *</label>
+            <select id="case-reference" onchange="validateCaseReferenceBeds()"><option value="hg38">hg38 (GRCh38)</option><option value="hg19">hg19 (GRCh37)</option></select>
+          </div>
+          <div style="font-size:.74rem;color:var(--text-light)">설정과 동기화된 선택 Preset의 기본값입니다. Baseline과 Germline에 동일하게 적용되며 BED의 genome build와 반드시 일치해야 합니다.</div>
+        </div>
+        <div class="paired-samples">
+          <div class="sample-role-card baseline">
+            <div class="sample-role-head"><span class="sample-role-num">1</span><div><div class="sample-role-title" id="casePrimaryRoleTitle">Baseline (cfDNA / Somatic)</div><div class="sample-role-desc" id="casePrimaryRoleDesc">최초 혈장 cfDNA에서 추적할 체세포 변이를 찾습니다.</div></div></div>
+            <div class="form-group"><label>오더명 *</label><input id="case-primary-order_name" type="text" placeholder="예: C123-BASELINE"></div>
+            <div class="form-group" style="margin-top:8px"><label>채혈일</label><input id="case-primary-collected_at" type="date"></div>
+            <div class="form-group"><label>샘플명 *</label><div style="display:flex;gap:7px"><input id="case-primary-sample" type="text"><button type="button" class="btn btn-fastq btn-sm" onclick="openCaseFastqBrowser('primary')">FASTQ 찾기</button></div></div>
+            <div class="form-group" style="margin-top:8px"><label>R1 FASTQ 경로 *</label><input id="case-primary-r1" type="text" placeholder="FASTQ 루트 기준 상대 경로"></div>
+            <div class="form-group" style="margin-top:8px"><label>R2 FASTQ 경로 *</label><input id="case-primary-r2" type="text"></div>
+            <div class="form-group" style="margin-top:8px"><label>Preset</label><select id="case-primary-preset" onchange="applyCasePreset('primary')"></select></div>
+            <details style="margin-top:10px"><summary style="cursor:pointer;font-size:.76rem;font-weight:700;color:var(--primary)">고급 분석 설정</summary>
+              <div class="form-grid" style="margin-top:10px">
+                <div class="form-group"><label>AF Threshold</label><input id="case-primary-af_threshold" type="number" step="0.001" min="0"></div>
+                <div class="form-group full"><label>UMI</label><select id="case-primary-use_umi"><option value="">Preset 따름</option><option value="Y">사용</option><option value="N">미사용</option></select></div>
+                <div class="form-group full"><label>Capture BED</label><div style="display:flex;gap:6px"><input id="case-primary-bed_file" type="text" readonly placeholder="예: SNUH_bed/coords.cons.bed" style="flex:1"><button type="button" class="btn btn-outline btn-sm" onclick="openCaseBedBrowser('case-primary','capture')">찾기</button><button type="button" class="btn btn-ghost btn-sm" onclick="clearCaseBedFile('case-primary','capture')">초기화</button></div></div>
+                <div class="form-group full"><label>Primary BED</label><div style="display:flex;gap:6px"><input id="case-primary-bed_primary_file" type="text" readonly placeholder="미선택 시 Custom Capture BED 사용" style="flex:1"><button type="button" class="btn btn-outline btn-sm" onclick="openCaseBedBrowser('case-primary','primary')">찾기</button><button type="button" class="btn btn-ghost btn-sm" onclick="clearCaseBedFile('case-primary','primary')">초기화</button></div></div>
+                <div class="form-group full"><label>Bait Interval List</label><div style="display:flex;gap:6px"><input id="case-primary-bed_bait_file" type="text" readonly placeholder="미선택 시 Custom Capture BED 자동 변환" style="flex:1"><button type="button" class="btn btn-outline btn-sm" onclick="openCaseBedBrowser('case-primary','bait')">찾기</button><button type="button" class="btn btn-ghost btn-sm" onclick="clearCaseBedFile('case-primary','bait')">초기화</button></div></div>
+                <label class="checkbox-item form-group full"><input id="case-primary-delete_intermediate" type="checkbox" checked> 중간 파일 삭제</label>
+              </div>
+            </details>
+          </div>
+          <div class="sample-role-card germline" id="caseGermlineCard">
+            <div class="sample-role-head"><span class="sample-role-num">2</span><div><div class="sample-role-title">Germline (Blood)</div><div class="sample-role-desc">정상 대조 혈액으로 생식세포 변이를 구분합니다.</div></div></div>
+            <div class="form-group"><label>오더명 *</label><input id="case-germline-order_name" type="text" placeholder="예: C123-GERMLINE"></div>
+            <div class="form-group" style="margin-top:8px"><label>채혈일</label><input id="case-germline-collected_at" type="date"></div>
+            <div class="form-group"><label>샘플명 *</label><div style="display:flex;gap:7px"><input id="case-germline-sample" type="text"><button type="button" class="btn btn-fastq btn-sm" onclick="openCaseFastqBrowser('germline')">FASTQ 찾기</button></div></div>
+            <div class="form-group" style="margin-top:8px"><label>R1 FASTQ 경로 *</label><input id="case-germline-r1" type="text"></div>
+            <div class="form-group" style="margin-top:8px"><label>R2 FASTQ 경로 *</label><input id="case-germline-r2" type="text"></div>
+            <div class="form-group" style="margin-top:8px"><label>Preset</label><select id="case-germline-preset" onchange="applyCasePreset('germline')"></select></div>
+            <details style="margin-top:10px"><summary style="cursor:pointer;font-size:.76rem;font-weight:700;color:var(--primary)">고급 분석 설정</summary>
+              <div class="form-grid" style="margin-top:10px">
+                <div class="form-group"><label>AF Threshold</label><input id="case-germline-af_threshold" type="number" step="0.001" min="0"></div>
+                <div class="form-group full"><label>UMI</label><select id="case-germline-use_umi"><option value="">Preset 따름</option><option value="Y">사용</option><option value="N">미사용</option></select></div>
+                <div class="form-group full"><label>Capture BED</label><div style="display:flex;gap:6px"><input id="case-germline-bed_file" type="text" readonly placeholder="예: SNUH_bed/coords.cons.bed" style="flex:1"><button type="button" class="btn btn-outline btn-sm" onclick="openCaseBedBrowser('case-germline','capture')">찾기</button><button type="button" class="btn btn-ghost btn-sm" onclick="clearCaseBedFile('case-germline','capture')">초기화</button></div></div>
+                <div class="form-group full"><label>Primary BED</label><div style="display:flex;gap:6px"><input id="case-germline-bed_primary_file" type="text" readonly placeholder="미선택 시 Custom Capture BED 사용" style="flex:1"><button type="button" class="btn btn-outline btn-sm" onclick="openCaseBedBrowser('case-germline','primary')">찾기</button><button type="button" class="btn btn-ghost btn-sm" onclick="clearCaseBedFile('case-germline','primary')">초기화</button></div></div>
+                <div class="form-group full"><label>Bait Interval List</label><div style="display:flex;gap:6px"><input id="case-germline-bed_bait_file" type="text" readonly placeholder="미선택 시 Custom Capture BED 자동 변환" style="flex:1"><button type="button" class="btn btn-outline btn-sm" onclick="openCaseBedBrowser('case-germline','bait')">찾기</button><button type="button" class="btn btn-ghost btn-sm" onclick="clearCaseBedFile('case-germline','bait')">초기화</button></div></div>
+                <label class="checkbox-item form-group full"><input id="case-germline-delete_intermediate" type="checkbox" checked> 중간 파일 삭제</label>
+              </div>
+            </details>
+          </div>
+        </div>
+      </div>
+      <div id="caseWizardStep3" style="display:none"><div id="caseWizardReview" style="font-size:.82rem;line-height:1.8"></div></div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-outline" id="caseWizardBack" style="display:none" onclick="moveCaseWizard(-1)">이전</button><button class="btn btn-primary" id="caseWizardNext" onclick="moveCaseWizard(1)">다음</button><button class="btn btn-primary" id="caseWizardSubmit" style="display:none" onclick="submitCaseWizard()">Case 등록</button></div>
+  </div>
+</div>
+
+<!-- ===== FOLLOW-UP REGISTRATION ===== -->
+<div class="modal-overlay" id="followupModal">
+  <div class="modal" style="max-width:650px">
+    <div class="modal-head"><h2>새 cfDNA Follow-up 등록</h2><button class="modal-close" onclick="closeFollowupModal()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
+    <div class="modal-body">
+      <input type="hidden" id="followup-case-id">
+      <div style="padding:10px 12px;background:var(--primary-light);color:var(--primary-dark);border-radius:7px;font-size:.75rem;margin-bottom:14px">분석이 완료된 이 Case의 Baseline과 Germline 결과가 자동 연결됩니다.</div>
+      <div class="form-grid">
+        <div class="form-group full"><label>오더명 *</label><input id="followup-order_name" type="text"></div>
+        <div class="form-group"><label>샘플명 *</label><div style="display:flex;gap:7px"><input id="followup-sample" type="text"><button type="button" class="btn btn-fastq btn-sm" onclick="openCaseFastqBrowser('followup')">FASTQ 찾기</button></div></div>
+        <div class="form-group"><label>채혈일 *</label><input id="followup-collected-at" type="date"></div>
+        <div class="form-group full"><label>R1 FASTQ 경로 *</label><input id="followup-r1" type="text"></div>
+        <div class="form-group full"><label>R2 FASTQ 경로 *</label><input id="followup-r2" type="text"></div>
+        <div class="form-group full"><label>Preset</label><select id="followup-preset" onchange="applyFollowupPreset()"></select></div>
+        <div class="form-group full"><label>Reference</label><select id="followup-reference" disabled><option value="hg38">hg38 (GRCh38)</option><option value="hg19">hg19 (GRCh37)</option></select><small>Baseline과 동일한 Reference가 자동 적용됩니다.</small></div>
+      </div>
+      <details style="margin-top:14px"><summary style="cursor:pointer;font-size:.78rem;font-weight:700;color:var(--primary)">고급 분석 설정</summary>
+        <div class="form-grid" style="margin-top:10px">
+          <div class="form-group"><label>AF Threshold</label><input id="followup-af_threshold" type="number" step="0.001" min="0"></div>
+          <div class="form-group"><label>UMI</label><select id="followup-use_umi"><option value="">Preset 따름</option><option value="Y">사용</option><option value="N">미사용</option></select></div>
+          <label class="checkbox-item form-group"><input id="followup-delete_intermediate" type="checkbox" checked> 중간 파일 삭제</label>
+          <div class="form-group full"><label>Capture BED</label><div style="display:flex;gap:6px"><input id="followup-bed_file" type="text" readonly placeholder="예: SNUH_bed/coords.cons.bed" style="flex:1"><button type="button" class="btn btn-outline btn-sm" onclick="openCaseBedBrowser('followup','capture')">찾기</button><button type="button" class="btn btn-ghost btn-sm" onclick="clearCaseBedFile('followup','capture')">초기화</button></div></div>
+          <div class="form-group full"><label>Primary BED</label><div style="display:flex;gap:6px"><input id="followup-bed_primary_file" type="text" readonly placeholder="미선택 시 Custom Capture BED 사용" style="flex:1"><button type="button" class="btn btn-outline btn-sm" onclick="openCaseBedBrowser('followup','primary')">찾기</button><button type="button" class="btn btn-ghost btn-sm" onclick="clearCaseBedFile('followup','primary')">초기화</button></div></div>
+          <div class="form-group full"><label>Bait Interval List</label><div style="display:flex;gap:6px"><input id="followup-bed_bait_file" type="text" readonly placeholder="미선택 시 Custom Capture BED 자동 변환" style="flex:1"><button type="button" class="btn btn-outline btn-sm" onclick="openCaseBedBrowser('followup','bait')">찾기</button><button type="button" class="btn btn-ghost btn-sm" onclick="clearCaseBedFile('followup','bait')">초기화</button></div></div>
+        </div>
+      </details>
+    </div>
+    <div class="modal-footer"><button class="btn btn-outline" onclick="closeFollowupModal()">취소</button><button class="btn btn-primary" onclick="submitFollowup()">Follow-up 등록</button></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="caseFastqModal" style="z-index:2600">
+  <div class="modal" style="max-width:760px">
+    <div class="modal-head"><h2>FASTQ Pair 선택</h2><button class="modal-close" onclick="document.getElementById('caseFastqModal').classList.remove('open')"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
+    <div class="modal-body"><div class="file-browser"><div class="file-browser-header"><span>FASTQ 파일 브라우저</span><span class="path-text" id="caseFastqPath">/</span></div><div class="file-browser-list" id="caseFastqList"></div></div></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="caseBedModal" style="z-index:2700">
+  <div class="modal" style="max-width:760px">
+    <div class="modal-head"><h2 id="caseBedModalTitle">BED 파일 선택</h2><button class="modal-close" onclick="closeCaseBedBrowser()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
+    <div class="modal-body"><div class="file-browser"><div class="file-browser-header"><span>BED 파일 디렉토리</span><span class="path-text" id="caseBedPath">/</span></div><div class="file-browser-list" id="caseBedList"></div></div></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="caseTrendModal">
+  <div class="modal" style="max-width:1000px">
+    <div class="modal-head"><h2>Longitudinal 회차별 추이</h2><button class="modal-close" onclick="document.getElementById('caseTrendModal').classList.remove('open')"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
+    <div class="modal-body" id="caseTrendBody"><div class="empty-state"><p>추이 데이터를 불러오는 중...</p></div></div>
+  </div>
+</div>
+
 <!-- ===== CREATE ORDER MODAL ===== -->
 <div class="modal-overlay" id="createModal">
   <div class="modal">
@@ -1622,6 +1942,16 @@ tbody tr:hover{background:#F8FAFC}
       </button>
     </div>
     <div class="modal-body">
+
+      <div class="service-order-banner" id="orderServiceBanner">
+        <span class="service-order-dot" id="orderServiceDot"></span>
+        <div style="min-width:130px"><div style="font-size:.72rem;color:var(--text-muted)">선택 서비스</div><strong id="orderServiceName">Lymphoma</strong></div>
+        <div class="form-group" style="flex:1">
+          <label>분석 Preset</label>
+          <select id="ord-preset_id" onchange="applySelectedPreset()"></select>
+          <div class="preset-summary" id="orderPresetSummary"></div>
+        </div>
+      </div>
 
       <!-- Panel Type Selector (shown when both panels are enabled) -->
       <div id="panelTypeSection" style="display:none;margin-bottom:16px">
@@ -2179,7 +2509,6 @@ tbody tr:hover{background:#F8FAFC}
 var currentPage = 'dashboard';
 var currentUser = null;
 var currentOrderFilter = '';
-var currentPanelFilter = '';   // '' = all, 'exome', 'rna'
 var bothPanelsEnabled  = false; // true when both Exome+RNA are enabled in settings
 var currentOrderType = 'baseline';
 var longitudinalEnabled = true;
@@ -2200,6 +2529,7 @@ var logPollingOrderId = null;   // order being polled (independent of panel open
 var dashboardTimer = null;
 var resourceTimer = null;
 var ordersTimer = null;
+var caseDetailTimer = null;
 var cachedOrders = [];
 var orderSortColumn = 'created_at';
 var orderSortDir = 'desc';
@@ -2207,6 +2537,23 @@ var pendingConfirmCallback = null;
 var selectedFastq = null;
 var currentFastqPath = '';
 var currentBedPath = 'hg38';
+var serviceCatalog = [];
+var allServiceCatalog = [];
+var selectedServiceId = '';
+var selectedServiceFilters = [];
+var showingAllServices = false;
+var selectedPresetSnapshot = null;
+var editingPresetConfig = {};
+var currentCaseId = '';
+var selectedCaseLogOrderId = '';
+var caseLogCache = {};
+var caseWizardStep = 1;
+var creatingLymphomaSomatic = false;
+var caseFastqTarget = '';
+var caseFastqPath = '';
+var caseBedPrefix = '';
+var caseBedType = 'capture';
+var caseBedPath = '';
 
 /* ================================================================
    NAVIGATION
@@ -2257,7 +2604,10 @@ function navigateTo(page, skipLoad) {
 
   if (!skipLoad) {
     if (page === 'dashboard') loadDashboard();
-    if (page === 'orders') loadOrders();
+    if (page === 'orders') {
+      showServiceLanding();
+      loadServices();
+    }
     if (page === 'setup') { loadSettings(); loadVariantLists(); }
     if (page === 'users') loadUsersList();
   }
@@ -2275,6 +2625,7 @@ function stopAllTimers() {
   if (resourceTimer) { clearInterval(resourceTimer); resourceTimer = null; }
   if (logRefreshTimer) { clearInterval(logRefreshTimer); logRefreshTimer = null; }
   if (ordersTimer) { clearInterval(ordersTimer); ordersTimer = null; }
+  if (caseDetailTimer) { clearInterval(caseDetailTimer); caseDetailTimer = null; }
   logPollingOrderId = null;
 }
 
@@ -2294,7 +2645,8 @@ function filterOrdersByStatus(status) {
   document.querySelectorAll('.filter-btn[data-status]').forEach(function(b) {
     b.classList.toggle('active', b.getAttribute('data-status') === (status || ''));
   });
-  loadOrders();
+  if (serviceCatalog.length) openAllServicesList();
+  else loadServices().then(openAllServicesList);
 }
 
 /* ================================================================
@@ -2333,6 +2685,7 @@ function formatSize(bytes) {
 
 function statusBadge(status) {
   var labels = {
+    not_registered: '미등록',
     registered: '등록', running: '실행 중', queued: '대기', completed: '완료',
     failed: '실패', cancelled: '취소', cancelling: '취소 중...', starting: '시작 중...'
   };
@@ -2526,15 +2879,10 @@ function submitLogin(ev) {
 
 function afterAuthBootstrap() {
   checkFeatures();
-  // Pre-load panel/longitudinal settings so bothPanelsEnabled and
-  // longitudinalEnabled are correct before the first order table render.
+  // Longitudinal is a permanent Lymphoma capability. Service panel_type
+  // determines which pipeline is available.
   apiFetch('/api/settings').then(function(s) {
-    if (s) {
-      var panelsEnabled = s.panels_enabled || 'exome';
-      bothPanelsEnabled = panelsEnabled.indexOf('exome') !== -1 && panelsEnabled.indexOf('rna') !== -1;
-      var lcb = s.longitudinal_enabled;
-      if (lcb !== undefined) longitudinalEnabled = (lcb === 'true' || lcb === true);
-    }
+    longitudinalEnabled = true;
     navigateTo('dashboard');
   }).catch(function() {
     navigateTo('dashboard');
@@ -2707,13 +3055,30 @@ function loadDashboard() {
   apiFetch('/api/dashboard').then(function(data) {
     document.getElementById('stat-total').textContent = data.total || 0;
     document.getElementById('stat-running').textContent = data.running || 0;
+    document.getElementById('stat-queued').textContent = data.queued || 0;
     document.getElementById('stat-failed').textContent = data.failed || 0;
     document.getElementById('stat-completed').textContent = data.completed || 0;
+
+    var queueBody = document.getElementById('dashboardQueueBody');
+    var queuedOrders = data.queued_orders || [];
+    if (!queuedOrders.length) {
+      queueBody.innerHTML = '<tr><td colspan="5" class="empty-state"><p>대기 중인 분석이 없습니다.</p></td></tr>';
+    } else {
+      queueBody.innerHTML = queuedOrders.map(function(order, index) {
+        return '<tr class="order-row" onclick="filterOrdersByStatus(\'queued\')">'
+          + '<td><strong>' + (index + 1) + '</strong></td>'
+          + '<td>' + escapeHtml(order.order_name || '-') + '</td>'
+          + '<td><span class="service-context-badge" style="background:' + escapeHtml(order.service_color || '#64748B') + '">'
+          + escapeHtml(order.service_name || order.service_id || '-') + '</span></td>'
+          + '<td>' + escapeHtml(order.sample_name || '-') + '</td>'
+          + '<td>' + formatDateShort(order.updated_at) + '</td></tr>';
+      }).join('');
+    }
 
     var tbody = document.getElementById('recentActivityBody');
     var recentPanelTh = document.getElementById('recentPanelColTh');
     if (recentPanelTh) recentPanelTh.style.display = bothPanelsEnabled ? '' : 'none';
-    var colCount = bothPanelsEnabled ? 5 : 4;
+    var colCount = bothPanelsEnabled ? 6 : 5;
     if (!data.recent || data.recent.length === 0) {
       tbody.innerHTML = '<tr><td colspan="' + colCount + '" class="empty-state"><p>최근 활동이 없습니다.</p></td></tr>';
       return;
@@ -2731,6 +3096,8 @@ function loadDashboard() {
       }
       html += '<tr class="order-row" onclick="filterOrdersByStatus(null)">'
         + '<td>' + escapeHtml(r.order_name || '-') + '</td>'
+        + '<td><span class="service-context-badge" style="background:' + escapeHtml(r.service_color || '#64748B') + '">'
+          + escapeHtml(r.service_name || r.service_id || '-') + '</span></td>'
         + panelCell
         + '<td>' + escapeHtml(r.sample_name || '-') + '</td>'
         + '<td>' + statusBadge(r.status) + '</td>'
@@ -2764,6 +3131,11 @@ function loadResources() {
     document.getElementById('diskFastqBar').className = 'resource-bar-fill ' + resourceBarClass(diskFastqPct);
     document.getElementById('diskFastqDetail').textContent = d.disk_fastq_used_gb + ' / ' + d.disk_fastq_total_gb + ' GB';
 
+    var diskBamPct = d.disk_bam_percent || 0;
+    document.getElementById('diskBamBar').style.width = diskBamPct + '%';
+    document.getElementById('diskBamBar').className = 'resource-bar-fill ' + resourceBarClass(diskBamPct);
+    document.getElementById('diskBamDetail').textContent = d.disk_bam_used_gb + ' / ' + d.disk_bam_total_gb + ' GB';
+
     document.getElementById('resourceLastUpdate').textContent = '마지막 업데이트: ' + new Date().toLocaleTimeString('ko-KR');
   }).catch(function() {});
 
@@ -2780,49 +3152,795 @@ function loadResources() {
 /* ================================================================
    ORDERS
    ================================================================ */
+function getServiceById(id) {
+  return serviceCatalog.find(function(s) { return s.id === id; }) || null;
+}
+function serviceSupportsLongitudinal(id) {
+  var service = getServiceById(id);
+  return !!(service && service.supports_longitudinal);
+}
+function serviceName(s) { return s ? (s.name || s.name_en || s.name_ko || s.id) : ''; }
+function serviceSubtitle(s) { return s ? (s.subtitle || s.subtitle_ko || '') : ''; }
+function serviceDescription(s) { return s ? (s.description || s.description_ko || s.description_en || '') : ''; }
+function serviceMeta(s) { return s ? (s.meta || s.meta_ko || s.meta_en || '') : ''; }
+function serviceIcon(s) {
+  var common = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
+  if (s.icon === 'droplet') return '<svg ' + common + '><path d="M12 2s6 6.2 6 11a6 6 0 0 1-12 0c0-4.8 6-11 6-11z"/></svg>';
+  if (s.icon === 'network') return '<svg ' + common + '><circle cx="12" cy="5" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="19" cy="12" r="2"/><circle cx="12" cy="19" r="2"/><path d="M10.6 6.4 6.4 10.6m7-4.2 4.2 4.2m0 2.8-4.2 4.2m-2.8 0-4.2-4.2"/></svg>';
+  if (s.icon === 'target') return '<svg ' + common + '><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>';
+  return '<svg ' + common + '><path d="M8 3c0 5 8 5 8 10s-8 5-8 8M16 3c0 5-8 5-8 10s8 5 8 8M9 7h6m-6 10h6"/></svg>';
+}
+
+function loadServices() {
+  return apiFetch('/api/services').then(function(data) {
+    serviceCatalog = (data && data.services) || [];
+    var panelTypes = serviceCatalog.map(function(s) { return s.panel_type || 'exome'; });
+    bothPanelsEnabled = panelTypes.indexOf('exome') !== -1 && panelTypes.indexOf('rna') !== -1;
+    applyPanelSettingsTabs();
+    renderServiceLanding();
+    renderPresetServiceSelect();
+    if (showingAllServices) renderServiceQuickFilters();
+    return serviceCatalog;
+  }).catch(function() {
+    var grid = document.getElementById('serviceCardGrid');
+    if (grid) grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1"><p>서비스 정보를 불러올 수 없습니다.</p></div>';
+    return [];
+  });
+}
+
+function renderServiceLanding() {
+  var grid = document.getElementById('serviceCardGrid');
+  if (!grid) return;
+  if (!serviceCatalog.length) {
+    grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1"><p>등록된 서비스가 없습니다.</p></div>';
+    return;
+  }
+  grid.innerHTML = serviceCatalog.map(function(s) {
+    var listAction = "openServiceList('" + s.id + "')";
+    var color = escapeHtml(s.color || '#2563EB');
+    return '<article class="service-card" onclick="' + listAction + '" tabindex="0">'
+      + '<div class="service-card-main"><div class="service-card-icon" style="color:' + color + ';background:' + color + '14">' + serviceIcon(s) + '</div>'
+      + '<div class="service-card-name">' + escapeHtml(serviceName(s)) + '</div>'
+      + '<div class="service-card-subtitle">' + escapeHtml(serviceSubtitle(s)) + '</div>'
+      + '<div class="service-card-desc">' + escapeHtml(serviceDescription(s)) + '</div></div>'
+      + '<div class="service-card-foot"><button class="service-card-link" onclick="event.stopPropagation();' + listAction + '"><span>오더 목록 보기</span><span>→</span></button></div></article>';
+  }).join('');
+}
+
+function showServiceLanding() {
+  if (caseDetailTimer) { clearInterval(caseDetailTimer); caseDetailTimer = null; }
+  currentCaseId = '';
+  selectedCaseLogOrderId = '';
+  showingAllServices = false;
+  selectedServiceId = '';
+  selectedServiceFilters = [];
+  var landing = document.getElementById('serviceLandingView');
+  var list = document.getElementById('orderListView');
+  var cases = document.getElementById('caseListView');
+  var detail = document.getElementById('caseDetailView');
+  if (landing) landing.style.display = '';
+  if (list) list.style.display = 'none';
+  if (cases) cases.style.display = 'none';
+  if (detail) detail.style.display = 'none';
+  document.getElementById('breadcrumbTitle').textContent = '오더 관리';
+  closeLogPanel();
+}
+
+function _showOrderList() {
+  if (caseDetailTimer) { clearInterval(caseDetailTimer); caseDetailTimer = null; }
+  currentCaseId = '';
+  selectedCaseLogOrderId = '';
+  var landing = document.getElementById('serviceLandingView');
+  var list = document.getElementById('orderListView');
+  var cases = document.getElementById('caseListView');
+  var detail = document.getElementById('caseDetailView');
+  if (landing) landing.style.display = 'none';
+  if (list) list.style.display = '';
+  if (cases) cases.style.display = 'none';
+  if (detail) detail.style.display = 'none';
+}
+
+function openServiceList(serviceId) {
+  var s = getServiceById(serviceId);
+  if (!s) { loadServices().then(function() { if (getServiceById(serviceId)) openServiceList(serviceId); }); return; }
+  showingAllServices = false;
+  selectedServiceId = serviceId;
+  selectedServiceFilters = [serviceId];
+  _showOrderList();
+  var supportsLongitudinal = !!s.supports_longitudinal;
+  document.getElementById('serviceListTitle').textContent = supportsLongitudinal
+    ? 'Somatic 오더' : serviceName(s) + ' 오더';
+  var badge = document.getElementById('serviceContextBadge');
+  badge.textContent = serviceName(s);
+  badge.style.background = s.color || '#2563EB';
+  document.getElementById('serviceQuickFilter').classList.remove('show');
+  document.getElementById('serviceColTh').style.display = 'none';
+  document.getElementById('roleColTh').style.display = supportsLongitudinal ? '' : 'none';
+  document.getElementById('somaticServiceGuide').style.display = supportsLongitudinal ? '' : 'none';
+  document.getElementById('longitudinalListViewSwitch').style.display = supportsLongitudinal ? '' : 'none';
+  document.getElementById('longitudinalFilterSep').style.display = supportsLongitudinal ? '' : 'none';
+  document.getElementById('orderListCreateBtn').style.display = '';
+  document.getElementById('breadcrumbTitle').textContent = '오더 관리 · ' + serviceName(s);
+  loadOrders();
+}
+
+function openAllServicesList() {
+  if (!serviceCatalog.length) {
+    loadServices().then(function() {
+      if (serviceCatalog.length) openAllServicesList();
+    });
+    return;
+  }
+  showingAllServices = true;
+  selectedServiceId = '';
+  selectedServiceFilters = serviceCatalog.map(function(s) { return s.id; });
+  _showOrderList();
+  document.getElementById('serviceListTitle').textContent = '전체 오더';
+  var badge = document.getElementById('serviceContextBadge');
+  badge.textContent = '전체 서비스';
+  badge.style.background = '#475569';
+  document.getElementById('serviceColTh').style.display = '';
+  document.getElementById('roleColTh').style.display = 'none';
+  document.getElementById('somaticServiceGuide').style.display = 'none';
+  document.getElementById('longitudinalListViewSwitch').style.display = 'none';
+  document.getElementById('longitudinalFilterSep').style.display = 'none';
+  document.getElementById('orderListCreateBtn').style.display = 'none';
+  document.getElementById('breadcrumbTitle').textContent = '오더 관리 · 전체 목록';
+  renderServiceQuickFilters();
+  loadOrders();
+}
+
+function renderServiceQuickFilters() {
+  var wrap = document.getElementById('serviceQuickFilter');
+  var checks = document.getElementById('serviceQuickFilterChecks');
+  if (!wrap || !checks) return;
+  wrap.classList.toggle('show', showingAllServices);
+  checks.innerHTML = serviceCatalog.map(function(s) {
+    var checked = selectedServiceFilters.indexOf(s.id) !== -1 ? ' checked' : '';
+    return '<label class="service-filter-check" style="margin-right:10px"><input type="checkbox" value="' + s.id + '"' + checked
+      + ' onchange="toggleServiceQuickFilter(\'' + s.id + '\',this.checked)">'
+      + '<span style="color:' + escapeHtml(s.color || '#2563EB') + ';font-weight:700">●</span>' + escapeHtml(serviceName(s)) + '</label>';
+  }).join('');
+}
+
+function toggleServiceQuickFilter(serviceId, checked) {
+  var idx = selectedServiceFilters.indexOf(serviceId);
+  if (checked && idx === -1) selectedServiceFilters.push(serviceId);
+  if (!checked && idx !== -1) selectedServiceFilters.splice(idx, 1);
+  loadOrders();
+}
+
+function createOrderForService(serviceId) {
+  selectedServiceId = serviceId;
+  openOrderRegistration();
+}
+
+function openOrderRegistration() {
+  if (serviceSupportsLongitudinal(selectedServiceId)) openLongitudinalServiceStart();
+  else {
+    creatingLymphomaSomatic = false;
+    openCreateModal();
+  }
+}
+
+function openLongitudinalServiceStart() {
+  var serviceId = selectedServiceId;
+  if (!getServiceById(serviceId)) {
+    loadServices().then(function() {
+      if (getServiceById(serviceId)) {
+        selectedServiceId = serviceId;
+        openLongitudinalServiceStart();
+      }
+    });
+    return;
+  }
+  document.getElementById('longitudinalChoiceTitle').textContent =
+    serviceName(getServiceById(serviceId)) + ' 분석 시작';
+  document.getElementById('lymphomaChoiceModal').classList.add('open');
+}
+
+function closeLymphomaChoice() {
+  document.getElementById('lymphomaChoiceModal').classList.remove('open');
+}
+
+function _fillCasePresetSelect(id) {
+  var service = getServiceById(selectedServiceId);
+  var presets = (service && service.presets) || [];
+  var el = document.getElementById(id);
+  el.innerHTML = presets.map(function(p) {
+    return '<option value="' + escapeHtml(p.id) + '">' + escapeHtml(p.name) + (p.is_default ? ' (기본)' : '') + '</option>';
+  }).join('');
+  var def = presets.find(function(p) { return p.is_default; });
+  if (def) el.value = def.id;
+  if (id === 'followup-preset') applyFollowupPreset();
+  else applyCasePreset(id.indexOf('germline') !== -1 ? 'germline' : 'primary');
+}
+
+function applyPresetToFields(prefix, presetId) {
+  var service = getServiceById(selectedServiceId);
+  var preset = service && (service.presets || []).find(function(p) { return p.id === presetId; });
+  var c = presetConfig(preset);
+  if (!c) return;
+  var referenceEl = document.getElementById(prefix + '-reference');
+  var afEl = document.getElementById(prefix + '-af_threshold');
+  var umiEl = document.getElementById(prefix + '-use_umi');
+  if (c.reference && referenceEl) referenceEl.value = c.reference;
+  if (c.af_threshold !== undefined && afEl) afEl.value = c.af_threshold;
+  if (c.use_umi !== undefined && umiEl) umiEl.value = c.use_umi === false || c.use_umi === 'N' ? 'N' : 'Y';
+  ['bed_file','bed_primary_file','bed_bait_file'].forEach(function(k) {
+    var field = document.getElementById(prefix + '-' + k);
+    if (field) field.value = c[k] || '';
+  });
+}
+
+function applyCasePreset(role) {
+  var presetId = document.getElementById('case-' + role + '-preset').value;
+  applyPresetToFields('case-' + role, presetId);
+  if (role === 'primary') {
+    var service = getServiceById(selectedServiceId);
+    var preset = service && (service.presets || []).find(function(p) { return p.id === presetId; });
+    var config = presetConfig(preset);
+    if (config && config.reference) document.getElementById('case-reference').value = config.reference;
+  }
+  validateCaseReferenceBeds();
+}
+
+function applyFollowupPreset() {
+  var el = document.getElementById('followup-preset');
+  if (el) applyPresetToFields('followup', el.value);
+}
+
+function bedReferenceFromPath(path) {
+  var parts = String(path || '').toLowerCase().replace(/\\/g, '/').split('/');
+  if (parts.indexOf('hg38') !== -1) return 'hg38';
+  if (parts.indexOf('hg19') !== -1) return 'hg19';
+  return '';
+}
+
+function referenceBedMismatch(reference, paths) {
+  return paths.find(function(path) {
+    var bedReference = bedReferenceFromPath(path);
+    return bedReference && bedReference !== reference;
+  }) || '';
+}
+
+function validateCaseReferenceBeds(showError) {
+  var reference = document.getElementById('case-reference').value;
+  var ids = [
+    'case-primary-bed_file','case-primary-bed_primary_file','case-primary-bed_bait_file',
+    'case-germline-bed_file','case-germline-bed_primary_file','case-germline-bed_bait_file'
+  ];
+  var mismatch = referenceBedMismatch(reference, ids.map(function(id) {
+    var field = document.getElementById(id);
+    return field ? field.value : '';
+  }));
+  if (mismatch && showError !== false) {
+    showToast('Reference ' + reference + '와 BED 경로의 genome build가 일치하지 않습니다: ' + mismatch, 'error', 5000);
+  }
+  return !mismatch;
+}
+
+function startCaseWizard(mode) {
+  closeLymphomaChoice();
+  if (mode === 'somatic') {
+    creatingLymphomaSomatic = true;
+    openCreateModal();
+    document.getElementById('createModalTitle').textContent =
+      serviceName(getServiceById(selectedServiceId)) + ' Somatic 오더 등록';
+    applyLongitudinalUIVisibility();
+    return;
+  }
+  creatingLymphomaSomatic = false;
+  caseWizardStep = 1;
+  document.getElementById('case-analysis-mode').value = mode;
+  document.getElementById('caseWizardTitle').textContent = mode === 'longitudinal' ? 'Longitudinal Case 등록' : 'Somatic 분석 등록';
+  document.getElementById('caseModeGuide').innerHTML = mode === 'longitudinal'
+    ? '<strong>Longitudinal 환자</strong>: Baseline cfDNA와 Germline Blood를 지금 함께 등록하고, 추후 반복 채혈한 cfDNA Follow-up을 이 Case에 추가합니다.'
+    : '<strong>Somatic 분석</strong>: 혈장 cfDNA 검체 한 건을 등록합니다. Longitudinal 참조 Case와 구분됩니다.';
+  document.getElementById('caseGermlineCard').style.display = mode === 'longitudinal' ? '' : 'none';
+  document.getElementById('casePrimaryRoleTitle').textContent = mode === 'longitudinal' ? 'Baseline (cfDNA / Somatic)' : 'Somatic (cfDNA)';
+  document.getElementById('casePrimaryRoleDesc').textContent = mode === 'longitudinal'
+    ? '최초 Baseline cfDNA에서 Follow-up으로 추적할 체세포 변이를 찾습니다.'
+    : '혈장 cfDNA에서 체세포 변이를 분석합니다.';
+  ['case-chart_number','case-patient_name','case-patient_dob','case-diagnosis','case-department','case-doctor_name','case-doctor_comment',
+   'case-primary-order_name','case-primary-collected_at','case-primary-sample','case-primary-r1','case-primary-r2',
+   'case-germline-order_name','case-germline-collected_at','case-germline-sample','case-germline-r1','case-germline-r2'].forEach(function(id) {
+    document.getElementById(id).value = '';
+  });
+  _fillCasePresetSelect('case-primary-preset');
+  _fillCasePresetSelect('case-germline-preset');
+  document.getElementById('case-primary-delete_intermediate').checked = true;
+  document.getElementById('case-germline-delete_intermediate').checked = true;
+  renderCaseWizardStep();
+  document.getElementById('caseWizardModal').classList.add('open');
+}
+
+function closeCaseWizard() {
+  document.getElementById('caseWizardModal').classList.remove('open');
+}
+
+function renderCaseWizardStep() {
+  [1,2,3].forEach(function(n) {
+    document.getElementById('caseWizardStep' + n).style.display = n === caseWizardStep ? '' : 'none';
+    document.getElementById('caseStepMark' + n).classList.toggle('active', n === caseWizardStep);
+  });
+  document.getElementById('caseWizardBack').style.display = caseWizardStep > 1 ? '' : 'none';
+  document.getElementById('caseWizardNext').style.display = caseWizardStep < 3 ? '' : 'none';
+  document.getElementById('caseWizardSubmit').style.display = caseWizardStep === 3 ? '' : 'none';
+  if (caseWizardStep === 3) renderCaseWizardReview();
+}
+
+function moveCaseWizard(delta) {
+  if (delta > 0 && caseWizardStep === 1) {
+    if (!document.getElementById('case-chart_number').value.trim() || !document.getElementById('case-patient_name').value.trim()) {
+      showToast('차트번호와 환자명을 입력해주세요.', 'error'); return;
+    }
+    var chart = document.getElementById('case-chart_number').value.trim();
+    if (!document.getElementById('case-primary-order_name').value.trim()) document.getElementById('case-primary-order_name').value = chart + '-BASELINE';
+    if (!document.getElementById('case-germline-order_name').value.trim()) document.getElementById('case-germline-order_name').value = chart + '-GERMLINE';
+  }
+  if (delta > 0 && caseWizardStep === 2) {
+    var required = ['case-primary-order_name','case-primary-sample','case-primary-r1','case-primary-r2'];
+    if (document.getElementById('case-analysis-mode').value === 'longitudinal') required = required.concat(['case-germline-order_name','case-germline-sample','case-germline-r1','case-germline-r2']);
+    if (required.some(function(id) { return !document.getElementById(id).value.trim(); })) {
+      showToast('필수 검체 정보를 모두 입력해주세요.', 'error'); return;
+    }
+    if (!validateCaseReferenceBeds(true)) return;
+  }
+  caseWizardStep = Math.max(1, Math.min(3, caseWizardStep + delta));
+  renderCaseWizardStep();
+}
+
+function renderCaseWizardReview() {
+  var mode = document.getElementById('case-analysis-mode').value;
+  var html = '<div class="reference-card"><dl class="reference-meta">'
+    + '<dt>환자</dt><dd>' + escapeHtml(document.getElementById('case-patient_name').value) + '</dd>'
+    + '<dt>차트번호</dt><dd>' + escapeHtml(document.getElementById('case-chart_number').value) + '</dd>'
+    + '<dt>진료과 / 담당의</dt><dd>' + escapeHtml(document.getElementById('case-department').value || '-') + ' / ' + escapeHtml(document.getElementById('case-doctor_name').value || '-') + '</dd>'
+    + '<dt>분석 목적</dt><dd>' + (mode === 'longitudinal' ? 'Longitudinal 모니터링 (MRD)' : 'Somatic 분석') + '</dd>'
+    + '<dt>Reference</dt><dd><strong>' + escapeHtml(document.getElementById('case-reference').value) + '</strong></dd>'
+    + '<dt>Capture BED</dt><dd>' + escapeHtml(document.getElementById('case-primary-bed_file').value || '-') + '</dd>'
+    + '<dt>' + (mode === 'longitudinal' ? 'Baseline' : 'Somatic') + '</dt><dd>' + escapeHtml(document.getElementById('case-primary-sample').value) + '</dd>';
+  if (mode === 'longitudinal') html += '<dt>Germline</dt><dd>' + escapeHtml(document.getElementById('case-germline-sample').value) + '</dd>';
+  html += '</dl></div>';
+  if (mode === 'longitudinal') html += '<p style="margin-top:12px;color:var(--text-light)">두 오더는 독립적으로 실행됩니다. 모두 완료되면 이 Case에 cfDNA Follow-up을 등록하여 추이를 비교할 수 있습니다.</p>';
+  document.getElementById('caseWizardReview').innerHTML = html;
+}
+
+function _caseOrderPayload(prefix, role) {
+  var sample = document.getElementById('case-' + prefix + '-sample').value.trim();
+  var advancedPrefix = 'case-' + prefix;
+  return {
+    order_name: document.getElementById(advancedPrefix + '-order_name').value.trim(),
+    sample_name: sample,
+    r1_fastq: document.getElementById(advancedPrefix + '-r1').value.trim(),
+    r2_fastq: document.getElementById(advancedPrefix + '-r2').value.trim(),
+    preset_id: document.getElementById(advancedPrefix + '-preset').value,
+    service_id: selectedServiceId,
+    patient_name: document.getElementById('case-patient_name').value.trim(),
+    patient_dob: document.getElementById('case-patient_dob').value,
+    chart_number: document.getElementById('case-chart_number').value.trim(),
+    department: document.getElementById('case-department').value.trim(),
+    doctor_name: document.getElementById('case-doctor_name').value.trim(),
+    diagnosis: document.getElementById('case-diagnosis').value.trim(),
+    doctor_comment: document.getElementById('case-doctor_comment').value.trim(),
+    collected_at: document.getElementById(advancedPrefix + '-collected_at').value,
+    reference: document.getElementById('case-reference').value,
+    af_threshold: parseFloat(document.getElementById(advancedPrefix + '-af_threshold').value) || 0.005,
+    use_umi: document.getElementById(advancedPrefix + '-use_umi').value,
+    bed_file: document.getElementById(advancedPrefix + '-bed_file').value.trim(),
+    bed_primary_file: document.getElementById(advancedPrefix + '-bed_primary_file').value.trim(),
+    bed_bait_file: document.getElementById(advancedPrefix + '-bed_bait_file').value.trim(),
+    delete_intermediate: document.getElementById(advancedPrefix + '-delete_intermediate').checked ? 'Y' : 'N'
+  };
+}
+
+function submitCaseWizard() {
+  var mode = document.getElementById('case-analysis-mode').value;
+  var payload = {
+    service_id: selectedServiceId,
+    analysis_mode: mode,
+    chart_number: document.getElementById('case-chart_number').value.trim(),
+    patient_name: document.getElementById('case-patient_name').value.trim(),
+    patient_dob: document.getElementById('case-patient_dob').value,
+    diagnosis: document.getElementById('case-diagnosis').value.trim(),
+    department: document.getElementById('case-department').value.trim(),
+    doctor_name: document.getElementById('case-doctor_name').value.trim(),
+    doctor_comment: document.getElementById('case-doctor_comment').value.trim()
+  };
+  if (mode === 'longitudinal') {
+    payload.baseline = _caseOrderPayload('primary', 'baseline');
+    payload.germline = _caseOrderPayload('germline', 'germline');
+  } else {
+    payload.somatic = _caseOrderPayload('primary', 'somatic');
+  }
+  apiFetch('/api/cases', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload) }).then(function(r) {
+    if (!r.success) throw new Error(r.error || 'Case 등록 실패');
+    closeCaseWizard();
+    showToast('환자 Case와 초기 오더가 등록되었습니다.', 'success');
+    openLongitudinalCases();
+  }).catch(function(e) { showToast(e.message || 'Case 등록에 실패했습니다.', 'error'); });
+}
+
+function openLongitudinalCases() {
+  if (caseDetailTimer) { clearInterval(caseDetailTimer); caseDetailTimer = null; }
+  currentCaseId = '';
+  selectedCaseLogOrderId = '';
+  var service = getServiceById(selectedServiceId);
+  if (!service || !service.supports_longitudinal) {
+    showToast('Longitudinal 지원 서비스가 아닙니다.', 'error');
+    return;
+  }
+  showingAllServices = false;
+  document.getElementById('serviceLandingView').style.display = 'none';
+  document.getElementById('orderListView').style.display = 'none';
+  document.getElementById('caseDetailView').style.display = 'none';
+  document.getElementById('caseListView').style.display = '';
+  var badge = document.getElementById('caseServiceContextBadge');
+  badge.textContent = serviceName(service);
+  badge.style.background = service.color || '#2563EB';
+  document.getElementById('breadcrumbTitle').textContent =
+    '오더 관리 · ' + serviceName(service) + ' Longitudinal';
+  loadLongitudinalCases();
+}
+
+function caseRoleStatus(c, role) {
+  var nested = c[role];
+  return (nested && nested.status) || c[role + '_status'] || 'not_registered';
+}
+
+function roleStatusLabel(status) {
+  return statusBadge(status);
+}
+
+function caseFollowupStatus(c, sequence) {
+  var slot = (c.followup_slots || []).find(function(item) {
+    return Number(item.sequence) === sequence;
+  });
+  if (!slot) return statusBadge('not_registered');
+  return '<div class="role-state">' + statusBadge(slot.status)
+    + '<small>' + escapeHtml(slot.sample_name || '-') + '</small></div>';
+}
+
+function caseReadinessPresentation(baselineStatus, germlineStatus) {
+  var statuses = [baselineStatus || 'registered', germlineStatus || 'registered'];
+  if (statuses.every(function(status) { return status === 'completed'; })) {
+    return { css:'case-ready', text:'Follow-up 등록 가능' };
+  }
+  if (statuses.some(function(status) { return status === 'failed'; })) {
+    return { css:'case-fail', text:'초기 분석 실패' };
+  }
+  if (statuses.some(function(status) { return status === 'cancelled'; })) {
+    return { css:'case-stopped', text:'초기 분석 중단' };
+  }
+  if (statuses.some(function(status) {
+    return status === 'running' || status === 'queued' || status === 'starting';
+  })) {
+    return { css:'case-progress', text:'초기 분석 진행 중' };
+  }
+  if (statuses.some(function(status) { return status === 'completed'; })) {
+    return { css:'case-wait', text:'초기 분석 일부 완료' };
+  }
+  return { css:'case-wait', text:'초기 분석 시작 전' };
+}
+
+function loadLongitudinalCases() {
+  apiFetch('/api/cases?service_id=' + encodeURIComponent(selectedServiceId) + '&analysis_mode=longitudinal').then(function(data) {
+    var cases = Array.isArray(data) ? data : (data.cases || []);
+    var tbody = document.getElementById('caseListBody');
+    if (!cases.length) {
+      tbody.innerHTML = '<tr><td colspan="9" class="empty-state"><p>등록된 환자 Case가 없습니다.</p></td></tr>'; return;
+    }
+    tbody.innerHTML = cases.map(function(c) {
+      var mode = 'Longitudinal';
+      var readinessView = caseReadinessPresentation(
+        caseRoleStatus(c, 'baseline'), caseRoleStatus(c, 'germline')
+      );
+      var readyHtml = '<span class="case-readiness ' + readinessView.css + '">'
+        + readinessView.text + '</span>';
+      return '<tr class="order-row" onclick="openCaseDetail(\'' + c.id + '\')"><td><strong>' + escapeHtml(c.patient_name || '-') + '</strong><br><small>' + escapeHtml(c.chart_number || '-') + '</small></td>'
+        + '<td>' + mode + '</td><td>' + roleStatusLabel(caseRoleStatus(c, 'baseline')) + '</td>'
+        + '<td>' + roleStatusLabel(caseRoleStatus(c,'germline')) + '</td>'
+        + '<td>' + caseFollowupStatus(c, 1) + '</td><td>' + caseFollowupStatus(c, 2) + '</td><td>' + caseFollowupStatus(c, 3) + '</td>'
+        + '<td>' + readyHtml + '</td><td>' + formatDateShort(c.updated_at) + '</td></tr>';
+    }).join('');
+  }).catch(function() {
+    document.getElementById('caseListBody').innerHTML = '<tr><td colspan="9" class="empty-state"><p>Case 목록을 불러올 수 없습니다.</p></td></tr>';
+  });
+  loadLegacyLongitudinalOrders();
+}
+
+function loadLegacyLongitudinalOrders() {
+  apiFetch('/api/orders?service_id=' + encodeURIComponent(selectedServiceId) + '&view=legacy_longitudinal').then(function(orders) {
+    var section = document.getElementById('legacyLongitudinalSection');
+    var body = document.getElementById('legacyLongitudinalBody');
+    if (!orders || !orders.length) { section.style.display = 'none'; body.innerHTML = ''; return; }
+    section.style.display = '';
+    body.innerHTML = orders.map(function(o) {
+      return '<tr><td>' + escapeHtml(o.order_name || '-') + '</td><td>' + escapeHtml(o.patient_name || '-') + '</td>'
+        + '<td>' + escapeHtml(o.sample_name || '-') + '</td><td>' + escapeHtml(o.chart_number || '-') + '</td>'
+        + '<td>' + statusBadge(o.status) + '</td><td>' + formatDateShort(o.created_at) + '</td></tr>';
+    }).join('');
+  }).catch(function() {
+    document.getElementById('legacyLongitudinalSection').style.display = 'none';
+  });
+}
+
+function openCaseDetail(caseId) {
+  if (currentCaseId !== caseId) selectedCaseLogOrderId = '';
+  currentCaseId = caseId;
+  document.getElementById('serviceLandingView').style.display = 'none';
+  document.getElementById('orderListView').style.display = 'none';
+  document.getElementById('caseListView').style.display = 'none';
+  document.getElementById('caseDetailView').style.display = '';
+  document.getElementById('caseDetailContent').innerHTML = '<div class="empty-state"><p>Case 정보를 불러오는 중...</p></div>';
+  refreshCaseDetail();
+  if (caseDetailTimer) clearInterval(caseDetailTimer);
+  caseDetailTimer = setInterval(refreshCaseDetail, 5000);
+}
+
+function refreshCaseDetail() {
+  var caseId = currentCaseId;
+  var detail = document.getElementById('caseDetailView');
+  if (!caseId || !detail || detail.style.display === 'none') return;
+  apiFetch('/api/cases/' + encodeURIComponent(caseId)).then(function(data) {
+    if (currentCaseId === caseId && detail.style.display !== 'none') renderCaseDetail(data);
+  }).catch(function() {
+    document.getElementById('caseDetailContent').innerHTML = '<div class="empty-state"><p>Case 정보를 불러올 수 없습니다.</p></div>';
+  });
+}
+
+function _referenceCard(title, order) {
+  if (!order) return '<div class="reference-card"><h3>' + title + '</h3><p style="color:var(--text-muted);font-size:.78rem">등록되지 않았습니다.</p></div>';
+  var action = order.status === 'registered' || order.status === 'failed'
+    ? '<button class="btn btn-primary btn-sm" onclick="event.stopPropagation();startOrder(\'' + order.id + '\')">분석 실행</button>' : '';
+  var inProgress = order.status === 'running' || order.status === 'queued' || order.status === 'starting';
+  var progress = inProgress
+    ? '<div class="case-analysis-progress"><div class="case-analysis-progress-label"><span>'
+      + (order.status === 'queued' ? '분석 대기 중' : (order.status === 'starting' ? '분석 시작 중' : '분석 진행 중'))
+      + '</span><span>Nextflow</span></div><div class="case-analysis-progress-track"><div class="case-analysis-progress-bar"></div></div></div>'
+    : '';
+  var logOpen = selectedCaseLogOrderId === order.id;
+  return '<div class="reference-card' + (logOpen ? ' log-open' : '') + '" data-order-id="' + escapeHtml(order.id) + '" onclick="toggleCaseLog(\'' + escapeHtml(order.id) + '\')"><div style="display:flex;justify-content:space-between;align-items:center"><h3>' + title + '</h3><span class="case-order-status">' + statusBadge(order.status) + '</span></div>'
+    + '<dl class="reference-meta"><dt>샘플</dt><dd>' + escapeHtml(order.sample_name || '-') + '</dd><dt>오더</dt><dd>' + escapeHtml(order.order_name || '-') + '</dd><dt>완료일</dt><dd>' + formatDateShort(order.completed_at || order.updated_at) + '</dd></dl>'
+    + '<div class="case-order-action" style="margin-top:10px">' + action + '</div>' + progress
+    + '<div class="case-log-hint">파이프라인 실행 로그 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></div></div>';
+}
+
+function renderCaseDetail(data) {
+  var c = data.case || data;
+  var followups = data.followups || [];
+  var longitudinal = c.analysis_mode === 'longitudinal';
+  var baseline = data.baseline || data.somatic || null;
+  var germline = data.germline || null;
+  var stages = [
+    {label:'환자 등록', state:'done'},
+    {label:longitudinal ? 'Baseline 분석' : 'Somatic 분석', state:baseline && baseline.status === 'completed' ? 'done' : 'active'},
+    {label:'Germline 분석', state:!longitudinal ? '' : (germline && germline.status === 'completed' ? 'done' : 'active')},
+    {label:'Follow-up 추적', state:followups.length ? 'active' : ''}
+  ];
+  var stageHtml = stages.map(function(s,i) { return '<div class="case-stage ' + s.state + '"><div class="case-stage-dot">' + (s.state === 'done' ? '✓' : i+1) + '</div>' + s.label + '</div>'; }).join('');
+  var readinessView = caseReadinessPresentation(
+    baseline && baseline.status, germline && germline.status
+  );
+  var followHtml = followups.length ? followups.map(function(f) {
+    return '<div class="followup-item"><div class="followup-title"><span>FU-' + (f.followup_sequence || '?') + '</span>' + statusBadge(f.status)
+      + '</div><div class="followup-meta">' + escapeHtml(f.sample_name || '-') + ' · 채혈일 ' + escapeHtml(f.collected_at || '-') + ' · 등록 ' + formatDateShort(f.created_at) + '</div></div>';
+  }).join('') : '<div style="color:var(--text-muted);font-size:.78rem;padding:8px 0">아직 등록된 Follow-up이 없습니다.</div>';
+  var initialAnalysisComplete = !!baseline && !!germline
+    && baseline.status === 'completed' && germline.status === 'completed';
+  var followupAddButton = !initialAnalysisComplete
+    ? '<button class="btn btn-outline btn-sm" disabled title="Baseline과 Germline 분석이 모두 완료되어야 등록할 수 있습니다.">초기 분석 완료 후 등록</button>'
+    : (followups.length >= 3
+      ? '<button class="btn btn-outline btn-sm" disabled title="Follow-up은 최대 3회까지 등록할 수 있습니다.">최대 3회 등록됨</button>'
+      : '<button class="btn btn-primary btn-sm" onclick="openFollowupModal(\'' + c.id + '\')">+ 새 Follow-up</button>');
+  var selectedLogOrder = [baseline, germline].find(function(order) {
+    return order && order.id === selectedCaseLogOrderId;
+  });
+  var caseLogHtml = selectedLogOrder
+    ? '<div class="case-inline-log"><div class="case-inline-log-head"><span>'
+      + escapeHtml(selectedLogOrder.order_name || selectedLogOrder.sample_name || '분석')
+      + ' · 파이프라인 실행 로그</span><button type="button" onclick="event.stopPropagation();toggleCaseLog(\'' + escapeHtml(selectedLogOrder.id) + '\')">접기</button></div>'
+      + '<pre class="case-inline-log-body" id="caseInlineLogBody">로그를 불러오는 중...</pre></div>'
+    : '';
+  document.getElementById('caseDetailContent').innerHTML =
+    '<div class="case-detail-head"><div><button class="btn btn-ghost btn-sm" onclick="openLongitudinalCases()">← Case 목록</button></div><div class="case-patient" style="flex:1"><h2>' + escapeHtml(c.patient_name || '-') + '</h2><p>차트번호 ' + escapeHtml(c.chart_number || '-') + ' · ' + (longitudinal ? 'Longitudinal 모니터링 (MRD)' : 'Somatic 분석') + '</p></div>'
+    + (longitudinal ? '<span class="case-readiness ' + readinessView.css + '">' + readinessView.text + '</span>' : '') + '</div>'
+    + '<div class="case-progress-rail">' + stageHtml + '</div><div class="reference-grid">'
+    + _referenceCard(longitudinal ? 'Baseline (cfDNA / Somatic)' : 'Somatic (cfDNA)', baseline)
+    + (longitudinal ? _referenceCard('Germline (Blood)', germline) : '') + '</div>'
+    + caseLogHtml
+    + (longitudinal ? '<div class="followup-section"><div class="followup-head"><div><h3 style="font-size:.95rem">cfDNA Follow-up History</h3><p style="font-size:.72rem;color:var(--text-muted);margin-top:3px">회차별 VAF 추이를 한 Case에서 관리합니다. Follow-up은 최대 3회까지 등록할 수 있습니다.</p></div><div style="display:flex;gap:8px"><button class="btn btn-outline btn-sm" onclick="openCaseTrend(\'' + c.id + '\')">추이 보기</button>' + followupAddButton + '</div></div><div class="followup-timeline">' + followHtml + '</div></div>' : '');
+  if (selectedLogOrder) loadCaseInlineLog(selectedLogOrder.id);
+}
+
+function toggleCaseLog(orderId) {
+  selectedCaseLogOrderId = selectedCaseLogOrderId === orderId ? '' : orderId;
+  refreshCaseDetail();
+}
+
+function loadCaseInlineLog(orderId) {
+  var body = document.getElementById('caseInlineLogBody');
+  if (!body || selectedCaseLogOrderId !== orderId) return;
+  if (caseLogCache[orderId]) body.textContent = caseLogCache[orderId];
+  apiFetch('/api/orders/' + encodeURIComponent(orderId) + '/logs').then(function(r) {
+    if (selectedCaseLogOrderId !== orderId) return;
+    var currentBody = document.getElementById('caseInlineLogBody');
+    if (!currentBody) return;
+    var text = r.success ? (r.logs || '아직 생성된 로그가 없습니다.') : ('[오류] ' + (r.error || '로그를 불러오지 못했습니다.'));
+    caseLogCache[orderId] = text;
+    var wasAtBottom = currentBody.scrollHeight - currentBody.scrollTop - currentBody.clientHeight < 40;
+    currentBody.textContent = text;
+    if (wasAtBottom) currentBody.scrollTop = currentBody.scrollHeight;
+  }).catch(function() {
+    var currentBody = document.getElementById('caseInlineLogBody');
+    if (currentBody && selectedCaseLogOrderId === orderId) currentBody.textContent = '[오류] 로그 요청에 실패했습니다.';
+  });
+}
+
+function openCaseTrend(caseId) {
+  var modal = document.getElementById('caseTrendModal');
+  var body = document.getElementById('caseTrendBody');
+  modal.classList.add('open');
+  body.innerHTML = '<div class="empty-state"><p>추이 데이터를 불러오는 중...</p></div>';
+  apiFetch('/api/cases/' + encodeURIComponent(caseId) + '/longitudinal_data').then(function(data) {
+    var followups = data.followups || data.history || [];
+    if (!followups.length) { body.innerHTML = '<div class="empty-state"><p>비교할 완료 Follow-up 결과가 없습니다.</p></div>'; return; }
+    body.innerHTML = '<div style="overflow:auto"><table><thead><tr><th>회차</th><th>샘플</th><th>채혈일</th><th>상태</th><th>분석 Variant</th></tr></thead><tbody>'
+      + followups.map(function(f) {
+        var rows = f.data || f.variants || [];
+        return '<tr><td><strong>FU-' + (f.followup_sequence || '-') + '</strong></td><td>' + escapeHtml(f.sample_name || '-') + '</td><td>' + escapeHtml(f.collected_at || '-') + '</td><td>' + escapeHtml(f.status || (rows.length ? '결과 생성' : '대기')) + '</td><td>' + rows.length + '</td></tr>';
+      }).join('') + '</tbody></table></div><p style="font-size:.75rem;color:var(--text-muted);margin-top:12px">각 회차 결과는 Case에 자동 연결되며 Follow-up이 누적될수록 동일 reporter variant의 VAF 변화를 비교할 수 있습니다.</p>';
+  }).catch(function() { body.innerHTML = '<div class="empty-state"><p>추이 데이터를 불러올 수 없습니다.</p></div>'; });
+}
+
+function openCaseFastqBrowser(target) {
+  caseFastqTarget = target;
+  caseFastqPath = '';
+  document.getElementById('caseFastqModal').classList.add('open');
+  loadCaseFastqFiles('');
+}
+
+function loadCaseFastqFiles(path) {
+  caseFastqPath = path || '';
+  document.getElementById('caseFastqPath').textContent = '/' + caseFastqPath;
+  var list = document.getElementById('caseFastqList');
+  list.innerHTML = '<div style="padding:16px;text-align:center;color:var(--text-muted)">불러오는 중...</div>';
+  apiFetch('/api/fastq_files?path=' + encodeURIComponent(caseFastqPath)).then(function(data) {
+    var html = '';
+    if (data.parent_path !== null && data.parent_path !== undefined) {
+      html += '<div class="file-browser-item dir" onclick="loadCaseFastqFiles(\'' + escapeHtml(data.parent_path) + '\')"><div class="file-info"><div class="file-name">.. (상위 폴더)</div></div></div>';
+    }
+    (data.directories || []).forEach(function(d) {
+      html += '<div class="file-browser-item dir" onclick="loadCaseFastqFiles(\'' + escapeHtml(d.path) + '\')"><div class="file-info"><div class="file-name">📁 ' + escapeHtml(d.name) + '</div></div></div>';
+    });
+    (data.samples || []).forEach(function(s) {
+      html += '<div class="file-browser-item" onclick="selectCaseFastqPair(\'' + escapeHtml(s.name) + '\',\'' + escapeHtml(s.r1) + '\',\'' + escapeHtml(s.r2) + '\')"><div class="file-info"><div class="file-name">' + escapeHtml(s.name) + '</div><div class="file-meta">R1: ' + escapeHtml(s.r1.split('/').pop()) + '</div><div class="file-meta">R2: ' + escapeHtml(s.r2.split('/').pop()) + '</div></div></div>';
+    });
+    list.innerHTML = html || '<div style="padding:20px;text-align:center;color:var(--text-muted)">FASTQ pair가 없습니다.</div>';
+  }).catch(function() { list.innerHTML = '<div style="padding:20px;text-align:center;color:var(--red)">FASTQ 목록을 불러올 수 없습니다.</div>'; });
+}
+
+function selectCaseFastqPair(name, r1, r2) {
+  var prefix = caseFastqTarget === 'followup' ? 'followup' : 'case-' + caseFastqTarget;
+  document.getElementById(prefix + '-sample').value = name;
+  document.getElementById(prefix + '-r1').value = r1;
+  document.getElementById(prefix + '-r2').value = r2;
+  document.getElementById('caseFastqModal').classList.remove('open');
+}
+
+function caseBedFieldId(prefix, type) {
+  var suffix = type === 'primary' ? 'bed_primary_file'
+    : (type === 'bait' ? 'bed_bait_file' : 'bed_file');
+  return prefix + '-' + suffix;
+}
+
+function openCaseBedBrowser(prefix, type) {
+  caseBedPrefix = prefix;
+  caseBedType = type || 'capture';
+  caseBedPath = '';
+  var labels = {capture:'Capture BED', primary:'Primary BED', bait:'Bait Interval List'};
+  document.getElementById('caseBedModalTitle').textContent =
+    (labels[caseBedType] || 'BED') + ' 선택';
+  document.getElementById('caseBedModal').classList.add('open');
+  loadCaseBedFiles('');
+}
+
+function closeCaseBedBrowser() {
+  document.getElementById('caseBedModal').classList.remove('open');
+}
+
+function clearCaseBedFile(prefix, type) {
+  var field = document.getElementById(caseBedFieldId(prefix, type));
+  if (field) field.value = '';
+}
+
+function loadCaseBedFiles(path) {
+  caseBedPath = path || '';
+  document.getElementById('caseBedPath').textContent = '/' + caseBedPath;
+  var list = document.getElementById('caseBedList');
+  list.innerHTML = '<div style="padding:16px;text-align:center;color:var(--text-muted)">불러오는 중...</div>';
+  var allFiles = caseBedType === 'bait' ? '&all=true' : '';
+  apiFetch('/api/bed_files?path=' + encodeURIComponent(caseBedPath) + allFiles).then(function(data) {
+    var html = '';
+    if (data.parent_path !== null && data.parent_path !== undefined) {
+      var parent = encodeURIComponent(data.parent_path).replace(/'/g, '%27');
+      html += '<div class="file-browser-item dir" onclick="loadCaseBedFiles(decodeURIComponent(\'' + parent + '\'))"><div class="file-info"><div class="file-name">.. (상위 폴더)</div></div></div>';
+    }
+    (data.directories || []).forEach(function(d) {
+      var encoded = encodeURIComponent(d.path).replace(/'/g, '%27');
+      html += '<div class="file-browser-item dir" onclick="loadCaseBedFiles(decodeURIComponent(\'' + encoded + '\'))"><div class="file-info"><div class="file-name">📁 ' + escapeHtml(d.name) + '</div></div></div>';
+    });
+    (data.files || []).forEach(function(f) {
+      var encoded = encodeURIComponent(f.path).replace(/'/g, '%27');
+      html += '<div class="file-browser-item" onclick="selectCaseBedFile(decodeURIComponent(\'' + encoded + '\'))"><div class="file-info"><div class="file-name">' + escapeHtml(f.name) + '</div><div class="file-meta">' + formatSize(f.size) + '</div></div></div>';
+    });
+    list.innerHTML = html || '<div style="padding:20px;text-align:center;color:var(--text-muted)">선택 가능한 파일이 없습니다.</div>';
+  }).catch(function() {
+    list.innerHTML = '<div style="padding:20px;text-align:center;color:var(--red)">BED 파일 목록을 불러올 수 없습니다.</div>';
+  });
+}
+
+function selectCaseBedFile(path) {
+  var field = document.getElementById(caseBedFieldId(caseBedPrefix, caseBedType));
+  var reference = caseBedPrefix === 'followup'
+    ? document.getElementById('followup-reference').value
+    : document.getElementById('case-reference').value;
+  var bedReference = bedReferenceFromPath(path);
+  if (bedReference && bedReference !== reference) {
+    showToast('선택한 BED는 ' + bedReference + '용이며 현재 Reference는 ' + reference + '입니다.', 'error', 5000);
+    return;
+  }
+  if (field) field.value = path;
+  closeCaseBedBrowser();
+  showToast('BED 파일을 선택했습니다: ' + path.split('/').pop(), 'success');
+}
+
+function openFollowupModal(caseId) {
+  document.getElementById('followup-case-id').value = caseId;
+  ['followup-order_name','followup-sample','followup-collected-at','followup-r1','followup-r2'].forEach(function(id){ document.getElementById(id).value=''; });
+  _fillCasePresetSelect('followup-preset');
+  document.getElementById('followup-delete_intermediate').checked = true;
+  apiFetch('/api/cases/' + encodeURIComponent(caseId)).then(function(data) {
+    var c = data.case || data;
+    var baseline = data.baseline || null;
+    var next = (data.followups || []).length + 1;
+    document.getElementById('followup-order_name').value = (c.chart_number || 'LYMPHOMA') + '-FOLLOWUP-' + next;
+    if (baseline && baseline.reference) document.getElementById('followup-reference').value = baseline.reference;
+  }).catch(function() {});
+  document.getElementById('followupModal').classList.add('open');
+}
+function closeFollowupModal() { document.getElementById('followupModal').classList.remove('open'); }
+function submitFollowup() {
+  var caseId = document.getElementById('followup-case-id').value;
+  var sample = document.getElementById('followup-sample').value.trim();
+  var collected = document.getElementById('followup-collected-at').value;
+  var r1 = document.getElementById('followup-r1').value.trim(), r2 = document.getElementById('followup-r2').value.trim();
+  var orderName = document.getElementById('followup-order_name').value.trim();
+  if (!orderName || !sample || !collected || !r1 || !r2) { showToast('Follow-up 필수 정보를 모두 입력해주세요.', 'error'); return; }
+  var order = {
+    order_name:orderName, sample_name:sample, r1_fastq:r1, r2_fastq:r2,
+    preset_id:document.getElementById('followup-preset').value, service_id:selectedServiceId, collected_at:collected,
+    reference:document.getElementById('followup-reference').value,
+    af_threshold:parseFloat(document.getElementById('followup-af_threshold').value) || 0.005,
+    use_umi:document.getElementById('followup-use_umi').value,
+    bed_file:document.getElementById('followup-bed_file').value.trim(),
+    bed_primary_file:document.getElementById('followup-bed_primary_file').value.trim(),
+    bed_bait_file:document.getElementById('followup-bed_bait_file').value.trim(),
+    delete_intermediate:document.getElementById('followup-delete_intermediate').checked ? 'Y' : 'N'
+  };
+  apiFetch('/api/cases/' + encodeURIComponent(caseId) + '/followups', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({followup:order})}).then(function(r) {
+    if (!r.success) throw new Error(r.error || '등록 실패');
+    closeFollowupModal(); showToast('Follow-up이 등록되었습니다.', 'success'); openCaseDetail(caseId);
+  }).catch(function(e){ showToast(e.message || 'Follow-up 등록에 실패했습니다.', 'error'); });
+}
+
 function setOrderFilter(btn, status) {
   currentOrderFilter = status;
   // Only reset status buttons (those with data-status attribute)
   document.querySelectorAll('.filter-btn[data-status]').forEach(function(b) { b.classList.remove('active'); });
   btn.classList.add('active');
   loadOrders();
-}
-
-function setPanelFilter(btn, panel) {
-  currentPanelFilter = panel;
-  document.querySelectorAll('.filter-btn[data-panel]').forEach(function(b) {
-    b.classList.remove('active', 'active-exome', 'active-rna');
-  });
-  if (panel === 'exome') btn.classList.add('active-exome');
-  else if (panel === 'rna') btn.classList.add('active-rna');
-  else btn.classList.add('active');
-  renderOrderTable();
-}
-
-function applyBothPanelsUI() {
-  var sep       = document.getElementById('panelFilterSep');
-  var btnAll    = document.getElementById('panelFilterAll');
-  var btnExome  = document.getElementById('panelFilterExome');
-  var btnRna    = document.getElementById('panelFilterRna');
-  var th        = document.getElementById('panelColTh');
-  var show = bothPanelsEnabled;
-  var d = show ? '' : 'none';
-  if (sep)      sep.style.display      = d;
-  if (btnAll)   btnAll.style.display   = d;
-  if (btnExome) btnExome.style.display = d;
-  if (btnRna)   btnRna.style.display   = d;
-  if (th)       th.style.display       = show ? '' : 'none';
-  if (!show) {
-    currentPanelFilter = '';
-  } else {
-    // Ensure '전체 Panel' is active when first showing
-    if (!currentPanelFilter) {
-      document.querySelectorAll('.filter-btn[data-panel]').forEach(function(b) {
-        b.classList.remove('active', 'active-exome', 'active-rna');
-      });
-      if (btnAll) btnAll.classList.add('active');
-    }
-  }
 }
 
 function parseOrderDate(s) {
@@ -2892,15 +4010,26 @@ function onOrderSearchInput() {
   renderOrderTable();
 }
 
+function orderSpecimenRoleLabel(order) {
+  var role = order.specimen_role || '';
+  if (role === 'somatic') return 'Somatic';
+  if (role === 'baseline') return 'Baseline';
+  if (role === 'germline') return 'Germline';
+  if (role === 'followup') return 'Follow-up #' + (order.followup_sequence || '?');
+  return order.case_id ? 'Case 검체' : '개별 오더';
+}
+
 function renderOrderTable() {
   var tbody = document.getElementById('orderTableBody');
   if (!tbody) return;
   updateOrderSortArrows();
-  // Sync panel column header visibility with current bothPanelsEnabled state
-  var panelTh = document.getElementById('panelColTh');
-  if (panelTh) panelTh.style.display = bothPanelsEnabled ? '' : 'none';
+  var serviceTh = document.getElementById('serviceColTh');
+  if (serviceTh) serviceTh.style.display = showingAllServices ? '' : 'none';
+  var showRoleColumn = !showingAllServices && serviceSupportsLongitudinal(selectedServiceId);
+  var roleTh = document.getElementById('roleColTh');
+  if (roleTh) roleTh.style.display = showRoleColumn ? '' : 'none';
 
-  var colCount = bothPanelsEnabled ? 10 : 9;
+  var colCount = 9 + (showingAllServices ? 1 : 0) + (showRoleColumn ? 1 : 0);
   if (!cachedOrders || cachedOrders.length === 0) {
     tbody.innerHTML = '<tr><td colspan="' + colCount + '" class="empty-state">'
       + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>'
@@ -2909,12 +4038,6 @@ function renderOrderTable() {
   }
 
   var filtered = filterOrdersBySearch(cachedOrders);
-  // Apply panel filter
-  if (currentPanelFilter) {
-    filtered = filtered.filter(function(o) {
-      return (o.panel_type || 'exome') === currentPanelFilter;
-    });
-  }
   // Hide longitudinal orders when Longitudinal feature is disabled
   if (!longitudinalEnabled) {
     filtered = filtered.filter(function(o) {
@@ -2937,20 +4060,21 @@ function renderOrderTable() {
     var logClick = 'onclick="toggleLog(\'' + o.id + '\',\'' + escapeHtml(o.sample_name) + '\',\'' + o.status + '\')"';
     var typeBadge = '';
     if (o.order_type === 'longitudinal') typeBadge = '<span class="badge-type badge-type-longitudinal">L</span>';
-    // Panel column cell
-    var pt = o.panel_type || 'exome';
-    var panelCell = bothPanelsEnabled
-      ? '<td ' + logClick + '>'
-          + (pt === 'rna'
-            ? '<span class="badge-type badge-type-rna" style="margin-left:0">RNA</span>'
-            : '<span class="badge-type" style="margin-left:0;background:#DBEAFE;color:#1D4ED8">Exome</span>')
-          + '</td>'
+    var svc = getServiceById(o.service_id || 'lymphoma');
+    var serviceCell = showingAllServices
+      ? '<td ' + logClick + '><span class="service-context-badge" style="background:' + escapeHtml((svc && svc.color) || '#64748B') + '">'
+          + escapeHtml(serviceName(svc) || o.service_id || 'Lymphoma') + '</span></td>'
+      : '';
+    var roleCell = showRoleColumn
+      ? '<td ' + logClick + '><span class="badge-type" style="margin-left:0;background:#F1F5F9;color:#475569">'
+          + escapeHtml(orderSpecimenRoleLabel(o)) + '</span></td>'
       : '';
     html += '<tr class="' + rowClass + '" data-id="' + o.id + '" data-sample="' + escapeHtml(o.sample_name) + '" data-status="' + o.status + '">'
       + '<td ' + logClick + '>' + escapeHtml(o.order_name || '-') + typeBadge + '</td>'
-      + panelCell
+      + serviceCell
       + '<td ' + logClick + '>' + escapeHtml(o.patient_name || '-') + '</td>'
       + '<td ' + logClick + '>' + escapeHtml(o.sample_name || '-') + '</td>'
+      + roleCell
       + '<td ' + logClick + '>' + escapeHtml(o.chart_number || '-') + '</td>'
       + '<td ' + logClick + '>' + statusBadge(o.status) + '</td>'
       + '<td ' + logClick + '>' + formatDateShort(o.created_at) + '</td>'
@@ -2964,7 +4088,20 @@ function renderOrderTable() {
 
 function loadOrders() {
   var url = '/api/orders';
-  if (currentOrderFilter) url += '?status=' + currentOrderFilter;
+  var params = [];
+  if (currentOrderFilter) params.push('status=' + encodeURIComponent(currentOrderFilter));
+  if (showingAllServices) {
+    if (selectedServiceFilters.length) params.push('service_id=' + encodeURIComponent(selectedServiceFilters.join(',')));
+    else {
+      cachedOrders = [];
+      renderOrderTable();
+      return;
+    }
+  } else if (selectedServiceId) {
+    params.push('service_id=' + encodeURIComponent(selectedServiceId));
+    if (serviceSupportsLongitudinal(selectedServiceId)) params.push('view=somatic');
+  }
+  if (params.length) url += '?' + params.join('&');
   apiFetch(url).then(function(orders) {
     cachedOrders = orders || [];
     renderOrderTable();
@@ -3345,12 +4482,28 @@ function setOrderStatusLocally(orderId, tempStatus) {
 
 function startOrder(id) {
   setOrderStatusLocally(id, 'starting');
+  var caseCard = document.querySelector('.reference-card[data-order-id="' + id + '"]');
+  if (caseCard) {
+    var statusEl = caseCard.querySelector('.case-order-status');
+    var actionEl = caseCard.querySelector('.case-order-action');
+    if (statusEl) statusEl.innerHTML = statusBadge('starting');
+    if (actionEl) actionEl.innerHTML = '<button class="btn btn-primary btn-sm" disabled>시작 중...</button>';
+    if (!caseCard.querySelector('.case-analysis-progress')) {
+      caseCard.insertAdjacentHTML('beforeend', '<div class="case-analysis-progress"><div class="case-analysis-progress-label"><span>분석 시작 중</span><span>Nextflow</span></div><div class="case-analysis-progress-track"><div class="case-analysis-progress-bar"></div></div></div>');
+    }
+  }
   showToast('분석 시작 요청 중...', 'info');
   apiFetch('/api/orders/' + id + '/start', { method: 'POST' }).then(function(r) {
-    if (r.success) { showToast('Nextflow 분석을 시작했습니다.', 'success'); resetLogForOrder(id); }
+    if (r.success && r.queued) {
+      showToast(r.message || '실행 대기열에 등록했습니다.', 'info');
+    } else if (r.success) {
+      showToast(r.message || 'Nextflow 분석을 시작했습니다.', 'success');
+      resetLogForOrder(id);
+    }
     else { showToast(r.error || '실행에 실패했습니다.', 'error'); }
     loadOrders();
-  }).catch(function() { showToast('요청에 실패했습니다.', 'error'); loadOrders(); });
+    refreshCaseDetail();
+  }).catch(function() { showToast('요청에 실패했습니다.', 'error'); loadOrders(); refreshCaseDetail(); });
 }
 
 function stopOrder(id) {
@@ -5346,8 +6499,18 @@ function downloadLog() {
    CREATE ORDER MODAL
    ================================================================ */
 function openCreateModal() {
+  if (!selectedServiceId) {
+    showToast('먼저 서비스를 선택해주세요.', 'warning');
+    showServiceLanding();
+    return;
+  }
+  if (!getServiceById(selectedServiceId)) {
+    loadServices().then(function() { if (getServiceById(selectedServiceId)) openCreateModal(); });
+    return;
+  }
   editingOrderId = null;
-  document.getElementById('createModalTitle').textContent = '새 오더 생성';
+  document.getElementById('createModalTitle').textContent =
+    serviceName(getServiceById(selectedServiceId)) + ' Baseline 오더 등록';
   document.getElementById('createModalSubmitText').textContent = '등록';
   document.getElementById('saveAndRerunBtn').style.display = 'none';
   document.getElementById('rerunQcBtn').style.display = 'none';
@@ -5355,8 +6518,59 @@ function openCreateModal() {
   resetOrderForm();
   currentFastqPath = '';
   selectedFastq = null;
+  configureOrderService(selectedServiceId);
   loadFastqFiles('');
   loadDefaultSettings();
+}
+
+function presetConfig(preset) {
+  if (!preset) return {};
+  if (preset.config && typeof preset.config === 'object') return preset.config;
+  if (typeof preset.config_json === 'string') {
+    try { return JSON.parse(preset.config_json); } catch (e) { return {}; }
+  }
+  return preset;
+}
+
+function configureOrderService(serviceId, preferredPresetId) {
+  var service = getServiceById(serviceId);
+  if (!service) return;
+  selectedServiceId = serviceId;
+  currentPanelType = service.panel_type || 'exome';
+  applyPanelTypeUI();
+  document.getElementById('orderServiceName').textContent = serviceName(service);
+  document.getElementById('orderServiceDot').style.background = service.color || '#2563EB';
+  var select = document.getElementById('ord-preset_id');
+  var presets = service.presets || [];
+  select.innerHTML = presets.map(function(p) {
+    return '<option value="' + escapeHtml(p.id) + '">' + escapeHtml(p.name) + (p.is_default ? ' (기본)' : '') + '</option>';
+  }).join('');
+  var chosen = preferredPresetId && presets.some(function(p) { return p.id === preferredPresetId; })
+    ? preferredPresetId
+    : ((presets.find(function(p) { return !!p.is_default; }) || presets[0] || {}).id || '');
+  select.value = chosen;
+  applySelectedPreset();
+}
+
+function applySelectedPreset() {
+  var service = getServiceById(selectedServiceId);
+  var id = document.getElementById('ord-preset_id').value;
+  var preset = service && (service.presets || []).find(function(p) { return p.id === id; });
+  var c = presetConfig(preset);
+  selectedPresetSnapshot = c;
+  if (c.reference) document.getElementById('ord-reference').value = c.reference;
+  if (c.af_threshold !== undefined && c.af_threshold !== '') document.getElementById('ord-af_threshold').value = c.af_threshold;
+  if (c.use_umi !== undefined) {
+    document.getElementById('ord-use_umi').value = typeof c.use_umi === 'boolean' ? (c.use_umi ? 'Y' : 'N') : (c.use_umi || '');
+  }
+  ['bed_file','bed_primary_file','bed_bait_file'].forEach(function(k) {
+    if (c[k] !== undefined) document.getElementById('ord-' + k).value = c[k] || '';
+  });
+  var lines = [];
+  lines.push('Reference ' + (c.reference || 'hg38') + ' · AF ' + (c.af_threshold !== undefined ? c.af_threshold : '0.005') + ' · UMI ' + (c.use_umi === false || c.use_umi === 'N' ? '미사용' : '사용'));
+  if (c.bed_file) lines.push('Capture BED: ' + c.bed_file);
+  if (c.bed_primary_file) lines.push('Primary BED: ' + c.bed_primary_file);
+  document.getElementById('orderPresetSummary').textContent = lines.join('\n');
 }
 
 // 'hg38' named the full alt-bearing build before 2026-08-26 and the primary-only
@@ -5392,6 +6606,8 @@ function openEditModal(orderId) {
   }).catch(function() {});
 
   apiFetch('/api/orders/' + orderId).then(function(o) {
+    selectedServiceId = o.service_id || 'lymphoma';
+    configureOrderService(selectedServiceId, o.preset_id || '');
     document.getElementById('ord-order_name').value = o.order_name || '';
     document.getElementById('ord-patient_name').value = o.patient_name || '';
     document.getElementById('ord-patient_dob').value = o.patient_dob || '';
@@ -5469,11 +6685,13 @@ function openEditModal(orderId) {
 function closeCreateModal() {
   editingOrderId = null;
   editingOrderLongitudinal = false;
+  creatingLymphomaSomatic = false;
   applyLongitudinalUIVisibility();
   document.getElementById('createModal').classList.remove('open');
 }
 
 function resetOrderForm() {
+  selectedPresetSnapshot = null;
   var fields = ['order_name','patient_name','patient_dob','chart_number','department','doctor_name','diagnosis','doctor_comment','sample_name'];
   fields.forEach(function(f) { document.getElementById('ord-' + f).value = ''; });
   document.getElementById('ord-bed_file').value = '';
@@ -5505,17 +6723,20 @@ function resetOrderForm() {
 
 function loadDefaultSettings() {
   apiFetch('/api/settings').then(function(s) {
-    document.getElementById('ord-reference').value = s.default_reference || 'hg38';
-    if (s.default_af_threshold) document.getElementById('ord-af_threshold').value = s.default_af_threshold;
+    if (!selectedPresetSnapshot || !selectedPresetSnapshot.reference) document.getElementById('ord-reference').value = s.default_reference || 'hg38';
+    if ((!selectedPresetSnapshot || selectedPresetSnapshot.af_threshold === undefined) && s.default_af_threshold) document.getElementById('ord-af_threshold').value = s.default_af_threshold;
     if (s.delete_intermediate) document.getElementById('ord-delete_intermediate').checked = s.delete_intermediate === 'Y';
     // Panel selector: show only when both panels enabled
     var panelsEnabled = s.panels_enabled || 'exome';
     var hasExome = panelsEnabled.indexOf('exome') !== -1;
     var hasRna   = panelsEnabled.indexOf('rna')   !== -1;
     var pts = document.getElementById('panelTypeSection');
-    if (pts) pts.style.display = (hasExome && hasRna) ? 'block' : 'none';
+    var selectedService = getServiceById(selectedServiceId);
+    if (pts) pts.style.display = (!selectedService && hasExome && hasRna) ? 'block' : 'none';
+    if (selectedService) {
+      currentPanelType = selectedService.panel_type || 'exome';
     // Auto-select the only available panel
-    if (!hasExome && hasRna) {
+    } else if (!hasExome && hasRna) {
       currentPanelType = 'rna';
     } else {
       currentPanelType = 'exome';
@@ -5594,8 +6815,11 @@ function submitOrder() {
     delete_intermediate: document.getElementById('ord-delete_intermediate').checked ? 'Y' : 'N',
     use_umi: (document.getElementById('ord-use_umi') ? document.getElementById('ord-use_umi').value : ''),
     order_type: currentOrderType,
-    panel_type: currentPanelType || 'exome'
+    panel_type: currentPanelType || 'exome',
+    service_id: selectedServiceId,
+    preset_id: document.getElementById('ord-preset_id').value
   };
+  if (creatingLymphomaSomatic && !editingOrderId) data.specimen_role = 'somatic';
 
   if (currentOrderType === 'longitudinal' && longitudinalEnabled) {
     data.baseline_order_id = document.getElementById('ord-baseline_order_id').value;
@@ -5653,7 +6877,9 @@ function _buildEditPayload() {
     delete_intermediate: document.getElementById('ord-delete_intermediate').checked ? 'Y' : 'N',
     use_umi:     (document.getElementById('ord-use_umi') ? document.getElementById('ord-use_umi').value : ''),
     order_type:  currentOrderType,
-    panel_type:  currentPanelType || 'exome'
+    panel_type:  currentPanelType || 'exome',
+    service_id: selectedServiceId,
+    preset_id: document.getElementById('ord-preset_id').value
   };
 }
 
@@ -5898,7 +7124,192 @@ function toggleUmiOptions() {
   if (consensusSec) consensusSec.style.display = on ? 'block' : 'none';
 }
 
+function loadServiceDefinitions() {
+  if (!currentUser || currentUser.role !== 'admin') {
+    allServiceCatalog = serviceCatalog.slice();
+    renderServiceDefinitionList();
+    return Promise.resolve(allServiceCatalog);
+  }
+  return apiFetch('/api/services?include_inactive=true').then(function(data) {
+    allServiceCatalog = (data && data.services) || [];
+    renderServiceDefinitionList();
+    return allServiceCatalog;
+  }).catch(function() {
+    document.getElementById('serviceDefinitionList').innerHTML = '<div class="empty-state"><p>서비스 정의를 불러올 수 없습니다.</p></div>';
+    return [];
+  });
+}
+
+function renderServiceDefinitionList() {
+  var list = document.getElementById('serviceDefinitionList');
+  if (!list) return;
+  var isAdm = currentUser && currentUser.role === 'admin';
+  list.innerHTML = allServiceCatalog.map(function(s) {
+    var state = s.is_active ? '<span class="badge badge-completed">활성</span>' : '<span class="badge badge-cancelled">비활성</span>';
+    var actions = isAdm ? '<button class="btn btn-outline btn-sm" onclick="openServiceEditor(\'' + s.id + '\')">수정</button>'
+      + (s.is_active ? '<button class="btn btn-ghost btn-sm" onclick="disableServiceDefinition(\'' + s.id + '\')">비활성화</button>' : '') : '';
+    return '<div class="preset-row"><div class="service-card-icon" style="margin:0;color:' + escapeHtml(s.color) + ';background:' + escapeHtml(s.color) + '14">' + serviceIcon(s) + '</div>'
+      + '<div class="preset-row-main"><div class="preset-row-title">' + escapeHtml(serviceName(s)) + ' <code style="font-size:.68rem">' + escapeHtml(s.id) + '</code> ' + state + '</div>'
+      + '<div class="preset-row-meta">' + escapeHtml(s.subtitle_ko || '') + ' · ' + escapeHtml(s.workflow_type) + ' · 순서 ' + s.display_order + '</div></div>' + actions + '</div>';
+  }).join('') || '<div class="empty-state"><p>서비스가 없습니다.</p></div>';
+  document.querySelectorAll('.service-admin-action').forEach(function(el) { el.style.display = isAdm ? '' : 'none'; });
+}
+
+function openServiceEditor(serviceId) {
+  if (!currentUser || currentUser.role !== 'admin') { showToast('관리자만 서비스를 변경할 수 있습니다.', 'error'); return; }
+  var s = allServiceCatalog.find(function(item) { return item.id === serviceId; }) || null;
+  document.getElementById('service-edit-original-id').value = s ? s.id : '';
+  document.getElementById('service-edit-id').value = s ? s.id : '';
+  document.getElementById('service-edit-id').readOnly = !!s;
+  ['name_en','name_ko','subtitle_ko','description_ko','color','icon','panel_type','workflow_type','display_order'].forEach(function(k) {
+    var el = document.getElementById('service-edit-' + k);
+    if (el) el.value = s && s[k] !== undefined ? s[k] : ({color:'#2563EB',icon:'target',panel_type:'exome',workflow_type:'exome',display_order:allServiceCatalog.length+1}[k] || '');
+  });
+  document.getElementById('service-edit-is_active').checked = s ? !!s.is_active : true;
+  document.getElementById('service-edit-supports_longitudinal').checked = s ? !!s.supports_longitudinal : false;
+  document.getElementById('serviceEditor').style.display = '';
+  document.getElementById('service-edit-id').focus();
+}
+
+function closeServiceEditor() { document.getElementById('serviceEditor').style.display = 'none'; }
+
+function saveServiceDefinition() {
+  var originalId = document.getElementById('service-edit-original-id').value;
+  var payload = {
+    id: document.getElementById('service-edit-id').value.trim().toLowerCase(),
+    name_en: document.getElementById('service-edit-name_en').value.trim(),
+    name_ko: document.getElementById('service-edit-name_ko').value.trim(),
+    subtitle_ko: document.getElementById('service-edit-subtitle_ko').value.trim(),
+    description_ko: document.getElementById('service-edit-description_ko').value.trim(),
+    color: document.getElementById('service-edit-color').value,
+    icon: document.getElementById('service-edit-icon').value,
+    panel_type: document.getElementById('service-edit-panel_type').value,
+    workflow_type: document.getElementById('service-edit-workflow_type').value,
+    display_order: parseInt(document.getElementById('service-edit-display_order').value || '0', 10),
+    is_active: document.getElementById('service-edit-is_active').checked,
+    supports_longitudinal: document.getElementById('service-edit-supports_longitudinal').checked
+  };
+  if (!payload.id || !payload.name_en) { showToast('서비스 ID와 영문 표시명은 필수입니다.', 'error'); return; }
+  apiFetch(originalId ? '/api/services/' + encodeURIComponent(originalId) : '/api/services', {
+    method: originalId ? 'PUT' : 'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)
+  }).then(function(r) {
+    if (!r.success) throw new Error(r.error || '저장 실패');
+    closeServiceEditor(); showToast('서비스가 저장되었습니다.', 'success');
+    return loadServices();
+  }).then(loadServiceDefinitions).catch(function(e) { showToast(e.message || '서비스 저장에 실패했습니다.', 'error'); });
+}
+
+function disableServiceDefinition(serviceId) {
+  showConfirm('서비스 비활성화', '랜딩에서 숨깁니다. 기존 오더와 Preset은 보존됩니다.', function() {
+    apiFetch('/api/services/' + encodeURIComponent(serviceId), {method:'DELETE'}).then(function(r) {
+      if (!r.success) throw new Error(r.error || '비활성화 실패');
+      showToast('서비스가 비활성화되었습니다.', 'success');
+      return loadServices();
+    }).then(loadServiceDefinitions).catch(function(e) { showToast(e.message || '서비스 비활성화에 실패했습니다.', 'error'); });
+  }, false);
+}
+
+function renderPresetServiceSelect() {
+  var select = document.getElementById('presetServiceSelect');
+  if (!select) return;
+  var previous = select.value;
+  select.innerHTML = serviceCatalog.map(function(s) {
+    return '<option value="' + s.id + '">' + escapeHtml(serviceName(s)) + '</option>';
+  }).join('');
+  if (previous && getServiceById(previous)) select.value = previous;
+  renderServicePresetList();
+}
+
+function renderServicePresetList() {
+  var select = document.getElementById('presetServiceSelect');
+  var list = document.getElementById('servicePresetList');
+  if (!select || !list) return;
+  var service = getServiceById(select.value);
+  if (!service) { list.innerHTML = '<div class="empty-state"><p>Preset이 없습니다.</p></div>'; return; }
+  var isAdm = currentUser && currentUser.role === 'admin';
+  list.innerHTML = (service.presets || []).map(function(p) {
+    var c = presetConfig(p);
+    var buttons = isAdm
+      ? '<button class="btn btn-outline btn-sm" onclick="openPresetEditor(\'' + p.id + '\')">수정</button>'
+        + '<button class="btn btn-ghost btn-sm" onclick="openPresetEditor(\'' + p.id + '\',true)">복제</button>'
+        + '<button class="btn btn-danger btn-sm" onclick="deleteServicePreset(\'' + p.id + '\')">삭제</button>'
+      : '';
+    return '<div class="preset-row"><div class="preset-row-main"><div class="preset-row-title">' + escapeHtml(p.name)
+      + (p.is_default ? ' <span class="badge badge-completed">기본</span>' : '') + '</div>'
+      + '<div class="preset-row-meta">' + escapeHtml(c.reference || 'hg38') + ' · AF ' + escapeHtml(String(c.af_threshold || '0.005'))
+      + ' · ' + escapeHtml(c.bed_file || '기본 BED') + '</div></div>' + buttons + '</div>';
+  }).join('') || '<div class="empty-state"><p>Preset이 없습니다.</p></div>';
+  document.querySelectorAll('.preset-admin-action').forEach(function(el) { el.style.display = isAdm ? '' : 'none'; });
+}
+
+var presetEditorKeys = ['reference','af_threshold','use_umi','umi_read_structure','bed_file','bed_primary_file','bed_bait_file',
+  'fastp_options','min_reads','min_base_quality','max_read_error_rate','max_base_error_rate','max_no_call_fraction',
+  'subsample_threshold_gb','seqtk_sample_size'];
+
+function openPresetEditor(presetId, duplicate) {
+  if (!currentUser || currentUser.role !== 'admin') { showToast('관리자만 Preset을 변경할 수 있습니다.', 'error'); return; }
+  var service = getServiceById(document.getElementById('presetServiceSelect').value);
+  var preset = service && (service.presets || []).find(function(p) { return p.id === presetId; });
+  editingPresetConfig = Object.assign({}, presetConfig(preset));
+  document.getElementById('preset-edit-id').value = duplicate ? '' : (presetId || '');
+  document.getElementById('preset-edit-name').value = preset ? preset.name + (duplicate ? ' 복사본' : '') : '';
+  document.getElementById('preset-edit-default').checked = preset ? (!!preset.is_default && !duplicate) : !(service && service.presets && service.presets.length);
+  presetEditorKeys.forEach(function(k) {
+    var el = document.getElementById('preset-edit-' + k);
+    if (el) {
+      var value = editingPresetConfig[k] !== undefined ? editingPresetConfig[k] : '';
+      if (k === 'use_umi' && typeof value === 'boolean') value = value ? 'Y' : 'N';
+      el.value = value;
+    }
+  });
+  document.getElementById('preset-edit-enable_subsampling').checked =
+    editingPresetConfig.enable_subsampling === true || editingPresetConfig.enable_subsampling === 'true';
+  document.getElementById('presetEditor').style.display = '';
+  document.getElementById('preset-edit-name').focus();
+}
+
+function closePresetEditor() {
+  document.getElementById('presetEditor').style.display = 'none';
+  editingPresetConfig = {};
+}
+
+function saveServicePreset() {
+  var serviceId = document.getElementById('presetServiceSelect').value;
+  var id = document.getElementById('preset-edit-id').value;
+  var name = document.getElementById('preset-edit-name').value.trim();
+  if (!name) { showToast('Preset 이름을 입력해주세요.', 'error'); return; }
+  var config = Object.assign({}, editingPresetConfig);
+  presetEditorKeys.forEach(function(k) {
+    var el = document.getElementById('preset-edit-' + k);
+    if (el) config[k] = k === 'use_umi' ? el.value !== 'N' : el.value;
+  });
+  config.enable_subsampling = document.getElementById('preset-edit-enable_subsampling').checked ? 'true' : 'false';
+  var payload = { service_id: serviceId, name: name, is_default: document.getElementById('preset-edit-default').checked, config: config };
+  apiFetch(id ? '/api/service-presets/' + encodeURIComponent(id) : '/api/service-presets', {
+    method: id ? 'PUT' : 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  }).then(function(r) {
+    if (!r.success) throw new Error(r.error || '저장 실패');
+    showToast('Preset이 저장되었습니다.', 'success');
+    closePresetEditor();
+    loadServices();
+  }).catch(function(e) { showToast(e.message || 'Preset 저장에 실패했습니다.', 'error'); });
+}
+
+function deleteServicePreset(id) {
+  showConfirm('Preset 삭제', '이 Preset을 삭제하시겠습니까? 기존 오더의 저장된 설정에는 영향이 없습니다.', function() {
+    apiFetch('/api/service-presets/' + encodeURIComponent(id), { method: 'DELETE' }).then(function(r) {
+      if (!r.success) throw new Error(r.error || '삭제 실패');
+      showToast('Preset이 삭제되었습니다.', 'success');
+      closePresetEditor();
+      loadServices();
+    }).catch(function(e) { showToast(e.message || 'Preset을 삭제할 수 없습니다.', 'error'); });
+  }, true);
+}
+
 function loadSettings() {
+  loadServices().then(loadServiceDefinitions);
   loadApiKey();
   var isAdm = currentUser && currentUser.role === 'admin';
   var note = document.getElementById('settingsAdminNote');
@@ -5912,18 +7323,15 @@ function loadSettings() {
     if (s.max_cpus !== undefined) document.getElementById('set-max_cpus').value = s.max_cpus;
     if (s.max_memory !== undefined) document.getElementById('set-max_memory').value = s.max_memory;
     document.getElementById('set-default_reference').value = s.default_reference || 'hg38';
+    document.getElementById('set-rna_panel_enabled').checked = !!s.rna_panel_enabled;
+    applyPanelSettingsTabs();
     if (s.default_af_threshold !== undefined) document.getElementById('set-default_af_threshold').value = s.default_af_threshold;
     document.getElementById('set-delete_intermediate').checked = s.delete_intermediate === 'Y';
-    var lcb = document.getElementById('set-longitudinal_enabled');
-    if (lcb) {
-      lcb.checked = s.longitudinal_enabled === undefined
-        ? true
-        : (s.longitudinal_enabled === 'true' || s.longitudinal_enabled === true);
-      longitudinalEnabled = lcb.checked;
-    }
+    longitudinalEnabled = true;
     applyLongitudinalUIVisibility();
     if (s.fastq_host_dir) document.getElementById('set-fastq_host_dir').value = s.fastq_host_dir;
     if (s.bed_host_dir) document.getElementById('set-bed_host_dir').value = s.bed_host_dir;
+    document.getElementById('set-bam_backup_host_dir').value = s.bam_backup_host_dir || '';
     // Select Reporter params
     var srKeys = ['sr_germline_cutoff','sr_min_af','sr_max_af','sr_min_dp','sr_min_vd','sr_min_mq','sr_min_qual','sr_min_sbf','sr_max_nm'];
     srKeys.forEach(function(k) { if (s[k] !== undefined) { var el = document.getElementById('set-' + k); if(el) el.value = s[k]; } });
@@ -5944,15 +7352,6 @@ function loadSettings() {
       subCb.checked = (s.enable_subsampling === 'true' || s.enable_subsampling === true);
       toggleSubsampleOptions();
     }
-    // Panel settings
-    var panelsEnabled = s.panels_enabled || 'exome';
-    var panelExomeCb = document.getElementById('set-panel-exome');
-    var panelRnaCb   = document.getElementById('set-panel-rna');
-    if (panelExomeCb) panelExomeCb.checked = panelsEnabled.indexOf('exome') !== -1;
-    if (panelRnaCb)   panelRnaCb.checked   = panelsEnabled.indexOf('rna')   !== -1;
-    bothPanelsEnabled = panelsEnabled.indexOf('exome') !== -1 && panelsEnabled.indexOf('rna') !== -1;
-    applyBothPanelsUI();
-    applyPanelSettingsTabs();
     // ── RNAseq reference paths ─────────────────────────────────────────────────────────────────────────
     ['rna_star_index', 'rna_gtf', 'rna_bed12', 'rna_fastp_options', 'rna_ctat_lib'].forEach(function(k) {
       if (s[k] !== undefined) { var el = document.getElementById('set-' + k); if (el) el.value = s[k]; }
@@ -6006,11 +7405,12 @@ function saveSettings() {
     max_memory: document.getElementById('set-max_memory').value,
     max_concurrent_samples: document.getElementById('set-max_concurrent_samples').value,
     default_reference: document.getElementById('set-default_reference').value || 'hg38',
+    rna_panel_enabled: document.getElementById('set-rna_panel_enabled').checked,
     default_af_threshold: document.getElementById('set-default_af_threshold').value,
     delete_intermediate: document.getElementById('set-delete_intermediate').checked ? 'Y' : 'N',
-    longitudinal_enabled: (document.getElementById('set-longitudinal_enabled') && document.getElementById('set-longitudinal_enabled').checked) ? 'true' : 'false',
     fastq_host_dir: document.getElementById('set-fastq_host_dir').value.trim(),
-    bed_host_dir: document.getElementById('set-bed_host_dir').value.trim()
+    bed_host_dir: document.getElementById('set-bed_host_dir').value.trim(),
+    bam_backup_host_dir: document.getElementById('set-bam_backup_host_dir').value.trim()
   };
   // Select Reporter params
   ['sr_germline_cutoff','sr_min_af','sr_max_af','sr_min_dp','sr_min_vd','sr_min_mq','sr_min_qual','sr_min_sbf','sr_max_nm'].forEach(function(k){
@@ -6028,19 +7428,6 @@ function saveSettings() {
   if (umiCb) data['enable_umi'] = umiCb.checked ? 'true' : 'false';
   var subCb = document.getElementById('set-enable_subsampling');
   if (subCb) data['enable_subsampling'] = subCb.checked ? 'true' : 'false';
-  // Panel settings
-  var panelParts = [];
-  var pExome = document.getElementById('set-panel-exome');
-  var pRna   = document.getElementById('set-panel-rna');
-  if (pExome && pExome.checked) panelParts.push('exome');
-  if (pRna   && pRna.checked)   panelParts.push('rna');
-  if (panelParts.length === 0) {
-    showToast('최소 하나 이상의 Panel을 선택해야 합니다.', 'error');
-    var w = document.getElementById('panel-setting-warn');
-    if (w) w.style.display = 'block';
-    return;
-  }
-  data['panels_enabled'] = panelParts.join(',');
   // ── RNAseq reference paths ─────────────────────────────────────────────────────────────────────────
   ['rna_star_index', 'rna_gtf', 'rna_bed12', 'rna_fastp_options', 'rna_ctat_lib'].forEach(function(k) {
     var el = document.getElementById('set-' + k);
@@ -6054,19 +7441,13 @@ function saveSettings() {
   }).then(function(r) {
     if (r.success) {
       showToast('설정이 저장되었습니다.', 'success');
-      var lcb2 = document.getElementById('set-longitudinal_enabled');
-      if (lcb2) longitudinalEnabled = lcb2.checked;
+      longitudinalEnabled = true;
       applyLongitudinalUIVisibility();
-      // Update Panel UI
-      var pExomeSaved = document.getElementById('set-panel-exome');
-      var pRnaSaved   = document.getElementById('set-panel-rna');
-      bothPanelsEnabled = (pExomeSaved && pExomeSaved.checked) && (pRnaSaved && pRnaSaved.checked);
-      applyBothPanelsUI();
-      applyPanelSettingsTabs();
+      loadServices();
       if (typeof cachedOrders !== 'undefined' && cachedOrders && cachedOrders.length) { renderOrderTable(); }
       loadResourceInfo();
       if (r.restart_needed) {
-        setTimeout(function() { showToast('⚠ Fastq/BED 경로 변경은 .env에 저장되었습니다. 반영하려면 docker compose down && up -d 로 컨테이너를 재시작해야 합니다.', 'warn', 6000); }, 500);
+        setTimeout(function() { showToast('⚠ 데이터 경로 변경은 .env에 저장되었습니다. 반영하려면 서비스를 재시작해야 합니다.', 'warn', 6000); }, 500);
       }
     } else showToast('설정 저장에 실패했습니다.', 'error');
   }).catch(function() { showToast('요청에 실패했습니다.', 'error'); });
@@ -6077,7 +7458,7 @@ function saveSettings() {
    ================================================================ */
 function checkFeatures() {
   apiFetch('/api/features').then(function(f) {
-    longitudinalEnabled = !!f.longitudinal;
+    longitudinalEnabled = true;
     hg19ViewEnabled = !!f.hg19_view;
     hg19ChainMissing = !!f.hg19_chain_missing;
     applyLongitudinalUIVisibility();
@@ -6098,7 +7479,7 @@ function checkFeatures() {
 }
 
 function applyLongitudinalUIVisibility() {
-  var on = longitudinalEnabled;
+  var on = true;
   // Longitudinal settings section (inside tab)
   var sec = document.getElementById('longitudinal-settings-section');
   if (sec) sec.style.display = on ? '' : 'none';
@@ -6120,7 +7501,7 @@ function applyLongitudinalUIVisibility() {
   // Order form: show/hide longitudinal order type button
   var ots = document.getElementById('orderTypeSection');
   var bLong = document.getElementById('ordBtnTypeLongit');
-  var showOT = on || editingOrderLongitudinal;
+  var showOT = editingOrderLongitudinal;
   if (ots) ots.style.display = showOT ? 'block' : 'none';
   if (bLong) bLong.style.display = (on || editingOrderLongitudinal) ? '' : 'none';
   if (!on && !editingOrderLongitudinal) {
@@ -6129,29 +7510,12 @@ function applyLongitudinalUIVisibility() {
   }
 }
 
-function onLongitudinalSettingToggle() {
-  var lcb = document.getElementById('set-longitudinal_enabled');
-  if (lcb) longitudinalEnabled = !!lcb.checked;
-  applyLongitudinalUIVisibility();
-  if (typeof cachedOrders !== 'undefined' && cachedOrders && cachedOrders.length) {
-    renderOrderTable();
-  }
-}
-
-function onPanelSettingChange() {
-  var warn = document.getElementById('panel-setting-warn');
-  var pExome = document.getElementById('set-panel-exome');
-  var pRna   = document.getElementById('set-panel-rna');
-  if (warn) warn.style.display = (pExome && pExome.checked) || (pRna && pRna.checked) ? 'none' : 'block';
-  applyPanelSettingsTabs();
-}
-
-// Show/hide settings tabs based on which panels are enabled
+// Show settings tabs when at least one active service uses the relevant pipeline.
 function applyPanelSettingsTabs() {
-  var pExome = document.getElementById('set-panel-exome');
-  var pRna   = document.getElementById('set-panel-rna');
-  var exomeOn = pExome && pExome.checked;
-  var rnaOn   = pRna   && pRna.checked;
+  var exomeOn = serviceCatalog.some(function(s) { return (s.panel_type || 'exome') === 'exome'; });
+  var rnaToggle = document.getElementById('set-rna_panel_enabled');
+  var rnaOn = (rnaToggle && rnaToggle.checked)
+    || serviceCatalog.some(function(s) { return s.panel_type === 'rna'; });
 
   var tabBaseline   = document.getElementById('setupTabBaseline');
   var tabLongit     = document.getElementById('setupTabLongitudinal');

@@ -178,6 +178,24 @@ else
     warn "소스 파일 없음 — Docker 이미지만 교체합니다."
 fi
 
+# ── v2.0.0 DB 마이그레이션 ──────────────────────────────────────────────────
+h "DB 마이그레이션"
+
+DB_PATH="$INSTALL_DIR/log/orders_nxt.db"
+[[ -f "$DB_PATH" ]] || DB_PATH="$INSTALL_DIR/web_ui/orders.db"
+[[ -f "$DB_PATH" ]] || die "주문 DB를 찾을 수 없습니다. 백업을 확인하세요."
+DB_REL="${DB_PATH#${INSTALL_DIR}/}"
+
+MIGRATION_SCRIPT="$INSTALL_DIR/deploy/scripts/migrate_v2_0_0.py"
+[[ -f "$MIGRATION_SCRIPT" ]] || MIGRATION_SCRIPT="$PATCH_DIR/migrate_v2_0_0.py"
+[[ -f "$MIGRATION_SCRIPT" ]] || die "migrate_v2_0_0.py 를 찾을 수 없습니다."
+
+cd "$INSTALL_DIR"
+docker compose -f "$COMPOSE_FILE" stop roche-nxt-web
+info "Web 서비스를 중지하고 DB 스키마를 v2.0.0으로 업데이트합니다."
+python3 "$MIGRATION_SCRIPT" --db "$DB_PATH"
+ok "DB 마이그레이션 완료"
+
 # ── Docker 이미지 로드 ───────────────────────────────────────────────────────
 h "Docker 이미지 로드"
 
@@ -229,4 +247,9 @@ echo "  백업 위치 : $BACKUP_DIR"
 echo "  접속 URL  : http://<서버IP>:${WEB_PORT}"
 echo
 echo "  ※ 웹 UI 사이드바 하단에서 Ver.${NEW_VER} 확인"
+echo
+echo "  롤백 예시:"
+echo "    docker compose -f ${COMPOSE_FILE} stop roche-nxt-web"
+echo "    cp ${BACKUP_DIR}/${DB_REL} ${DB_PATH}"
+echo "    docker compose -f ${COMPOSE_FILE} up -d roche-nxt-web"
 echo
