@@ -178,6 +178,22 @@ else
     warn "소스 파일 없음 — Docker 이미지만 교체합니다."
 fi
 
+# ── Reference/BED overlay ───────────────────────────────────────────────────
+if [[ -d "$PATCH_DIR/data_overlay" ]]; then
+    h "Reference/BED overlay"
+    DATA_DIR=$(grep -E '^DATA_HOST_DIR=' "$INSTALL_DIR/.env" 2>/dev/null \
+        | head -1 | cut -d= -f2- || true)
+    DATA_DIR="${DATA_DIR:-${INSTALL_DIR}/data}"
+    mkdir -p "$DATA_DIR"
+    cp -a "$PATCH_DIR/data_overlay/." "$DATA_DIR/"
+    ok "data overlay 적용 완료: $DATA_DIR"
+fi
+
+if ! grep -qE '^HOST_BROWSER_ROOT=' "$INSTALL_DIR/.env" 2>/dev/null; then
+    echo "HOST_BROWSER_ROOT=$(dirname "$INSTALL_DIR")" >> "$INSTALL_DIR/.env"
+    ok "호스트 디렉토리 탐색 루트 추가: $(dirname "$INSTALL_DIR")"
+fi
+
 # ── v2.0.0 DB 마이그레이션 ──────────────────────────────────────────────────
 h "DB 마이그레이션"
 

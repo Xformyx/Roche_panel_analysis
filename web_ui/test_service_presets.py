@@ -128,6 +128,47 @@ class ServicePresetApiTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(bam))
         self.assertFalse(os.path.islink(bam))
 
+    def test_host_directory_browser_is_root_scoped(self):
+        root = os.path.join(self.tmp.name, "mounted")
+        child = os.path.join(root, "child")
+        outside = os.path.join(self.tmp.name, "outside")
+        os.makedirs(child)
+        os.makedirs(outside)
+        os.symlink(outside, os.path.join(root, "escape"))
+
+        listing = target.browse_host_directory(root, "/host/data")
+        self.assertEqual(listing["current_host_path"], "/host/data")
+        self.assertEqual(listing["directories"], [{
+            "name": "child", "path": "child",
+        }])
+        child_listing = target.browse_host_directory(
+            root, "/host/data", "child",
+        )
+        self.assertEqual(
+            child_listing["current_host_path"], "/host/data/child",
+        )
+        with self.assertRaises(ValueError):
+            target.browse_host_directory(root, "/host/data", "../outside")
+
+    def test_subsample_info_includes_original_fastq_sizes(self):
+        fastq_dir = os.path.join(self.tmp.name, "fastq")
+        os.makedirs(fastq_dir)
+        with open(os.path.join(fastq_dir, "sample_R1.fastq.gz"), "wb") as handle:
+            handle.write(b"A" * 100)
+        with open(os.path.join(fastq_dir, "sample_R2.fastq.gz"), "wb") as handle:
+            handle.write(b"B" * 200)
+        order = {
+            "r1_fastq": "sample_R1.fastq.gz",
+            "r2_fastq": "sample_R2.fastq.gz",
+            "subsample_info": "",
+        }
+        with mock.patch.object(target, "FASTQ_SOURCE_DIR", fastq_dir):
+            info = target._order_subsample_info(order)
+        self.assertIsNone(info["enabled"])
+        self.assertEqual(info["r1_bytes"], 100)
+        self.assertEqual(info["r2_bytes"], 200)
+        self.assertEqual(info["total_bytes"], 300)
+
     def test_bam_backup_setting_validation_and_retired_switches(self):
         self.assertEqual(
             self.client.post(
@@ -196,6 +237,28 @@ class ServicePresetApiTest(unittest.TestCase):
             ["bait.interval_list", "capture.bed"],
         )
 
+    def test_hg38_nhl_bait_uses_primary_reference_compatible_copy(self):
+        filename = "KAPA_HyperCap_DS_NHL_Panel_capture_targets_bait.interval_list"
+        compatible_dir = os.path.join(self.tmp.name, "data", "refs", "hg38_primary")
+        os.makedirs(compatible_dir)
+        with open(os.path.join(compatible_dir, filename), "w") as handle:
+            handle.write("@HD\\tVN:1.6\\n")
+        resolved = target._bait_interval_container_path({
+            "reference": "hg38",
+            "bed_bait_file": "hg38/NHL_bed/" + filename,
+        }, os.path.join(self.tmp.name, "data"))
+        self.assertEqual(
+            resolved, "/work_nxt_data/refs/hg38_primary/" + filename
+        )
+        canonical = "hg38/NHL_bed/hg38_primary/" + filename
+        self.assertEqual(
+            target._bait_interval_container_path({
+                "reference": "hg38",
+                "bed_bait_file": canonical,
+            }, os.path.join(self.tmp.name, "data")),
+            "/work_nxt_bed/" + canonical,
+        )
+
     def test_seeded_catalog_and_preset_crud(self):
         response = self.client.get("/api/services")
         self.assertEqual(response.status_code, 200)
@@ -234,6 +297,50 @@ class ServicePresetApiTest(unittest.TestCase):
 
         deleted = self.client.delete("/api/service-presets/" + preset["id"])
         self.assertEqual(deleted.status_code, 200)
+
+    def test_preset_rejects_reference_bed_build_mismatch(self):
+        response = self.client.post(
+            "/api/service-presets",
+            json={
+                "service_id": "oncology",
+                "name": "Invalid mixed build",
+                "is_default": False,
+                "config": {
+                    "reference": "hg19",
+                    "bed_file": "hg38/panel/capture.bed",
+                },
+            },
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("일치하지 않습니다", response.get_json()["error"])
+
+    def test_completed_order_can_update_beds_but_running_order_cannot(self):
+        order_id = self._create_order("EDIT-COMPLETED")
+        with sqlite3.connect(target.DB_FILE) as db:
+            db.execute(
+                "UPDATE orders SET status='completed' WHERE id=?", (order_id,)
+            )
+
+        updated = self.client.put("/api/orders/" + order_id, json={
+            "bed_primary_file": "hg38/NHL_bed/primary.bed",
+            "bed_bait_file": "hg38/NHL_bed/bait.interval_list",
+        })
+        self.assertEqual(updated.status_code, 200)
+        order = self.client.get("/api/orders/" + order_id).get_json()
+        self.assertEqual(
+            order["bed_primary_file"], "hg38/NHL_bed/primary.bed"
+        )
+        self.assertEqual(
+            order["bed_bait_file"], "hg38/NHL_bed/bait.interval_list"
+        )
+
+        with sqlite3.connect(target.DB_FILE) as db:
+            db.execute("UPDATE orders SET status='running' WHERE id=?", (order_id,))
+        blocked = self.client.put("/api/orders/" + order_id, json={
+            "bed_primary_file": "hg38/NHL_bed/other.bed",
+        })
+        self.assertEqual(blocked.status_code, 400)
+        self.assertIn("실행 중", blocked.get_json()["error"])
 
     def test_legacy_mrd_preset_migrates_to_lymphoma_not_hematology(self):
         with sqlite3.connect(target.DB_FILE) as db:

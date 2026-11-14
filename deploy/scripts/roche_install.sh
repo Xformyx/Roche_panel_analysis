@@ -16,6 +16,7 @@
 #   --data-dir    <경로>   레퍼런스 데이터 위치  (기본: <install-dir>/data)
 #   --fastq-dir   <경로>   FASTQ 디렉터리       (기본: <install-dir>/fastq)
 #   --port        <포트>   Web UI 포트          (기본: 8080)
+#   --container-name <이름> Web 컨테이너 이름   (기본: roche_nxt_web)
 #   --tag         <태그>   GitHub 버전 태그     (기본: main 최신, 온라인 모드)
 #   --patch-dir   <경로>   패치 파일 디렉터리   (기본: 스크립트 위치)
 #   --mode        fresh|patch   모드 강제 지정   (기본: 자동 감지)
@@ -68,6 +69,7 @@ INSTALL_DIR="/opt/roche_nxt"
 DATA_DIR=""
 FASTQ_DIR=""
 PORT="8080"
+CONTAINER_NAME="roche_nxt_web"
 TAG=""
 PATCH_DIR="$SCRIPT_DIR"
 FORCE_MODE=""        # fresh | patch
@@ -82,6 +84,7 @@ while [[ $# -gt 0 ]]; do
         --data-dir)             DATA_DIR="$2";            shift 2 ;;
         --fastq-dir)            FASTQ_DIR="$2";           shift 2 ;;
         --port)                 PORT="$2";                shift 2 ;;
+        --container-name)       CONTAINER_NAME="$2";      shift 2 ;;
         --tag)                  TAG="$2";                 shift 2 ;;
         --patch-dir)            PATCH_DIR="$2";           shift 2 ;;
         --mode)                 FORCE_MODE="$2";          shift 2 ;;
@@ -485,6 +488,7 @@ else
 # 필요 시 직접 편집하세요.
 
 HOST_DIR=${INSTALL_DIR}
+HOST_BROWSER_ROOT=$(dirname "${INSTALL_DIR}")
 DATA_HOST_DIR=${DATA_DIR}
 FASTQ_HOST_DIR=${FASTQ_DIR}
 BED_HOST_DIR=${DATA_DIR}/bed
@@ -511,6 +515,14 @@ fi
 
 # 패치/신규 공통: v1.4 필수 키 보강
 upsert_env "HOST_DIR" "$INSTALL_DIR"
+upsert_env "HOST_BROWSER_ROOT" "$(dirname "$INSTALL_DIR")"
+upsert_env "WEB_CONTAINER_NAME" "$CONTAINER_NAME"
+upsert_env "DATA_HOST_DIR" "$DATA_DIR"
+upsert_env "FASTQ_HOST_DIR" "$FASTQ_DIR"
+upsert_env "BED_HOST_DIR" "${DATA_DIR}/bed"
+upsert_env "RESULTS_HOST_DIR" "${INSTALL_DIR}/results"
+upsert_env "WORK_HOST_DIR" "${INSTALL_DIR}/work"
+upsert_env "LOG_HOST_DIR" "${INSTALL_DIR}/log"
 upsert_env "LIFTOVER_HOST_DIR" "${DATA_DIR}/liftover"
 upsert_env "LIFTOVER_CHAIN_HG38_TO_HG19" "/liftover/hg38ToHg19.over.chain.gz"
 # 예전 Nextflow 우회가 남아 있으면 제거 (최종 파이프라인과 충돌)
@@ -567,7 +579,7 @@ if [[ "$MODE" = "patch" ]]; then
     echo "  백업 위치: $BACKUP_DIR"
     echo "  (문제 발생 시 백업에서 복원 후 재시작하세요)"
 fi
-if [[ "$SKIP_DATA" = true ]] || [[ ${#DATA_TARS[@]-0} -eq 0 ]]; then
+if [[ ! -d "$DATA_DIR/refs/hg19" || ! -d "$DATA_DIR/refs/hg38_primary" ]]; then
     echo
     echo "  ${C_YEL}⚠ 레퍼런스 데이터 미설치 — 분석 전 아래 명령 실행 필요:${C_RST}"
     echo "     tar -xf roche_data_hg38.tar -C ${DATA_DIR}"

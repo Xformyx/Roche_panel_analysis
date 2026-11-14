@@ -14,6 +14,7 @@ import sqlite3
 import subprocess
 import time
 import threading
+import zipfile
 import psutil
 from datetime import datetime
 from flask import Flask, render_template, request, jsonify, send_file, g, make_response, session, Response, abort
@@ -528,6 +529,10 @@ HOST_DIR = os.environ.get("HOST_DIR", "/home/ken/Roche_nxt")
 ANALYSIS_IMAGE = os.environ.get("ANALYSIS_IMAGE", "roche_nxt_analysis:latest")
 BAM_ARCHIVE_DIR = "/bam_archive"
 BAM_BACKUP_HOST_DIR = os.environ.get("BAM_BACKUP_HOST_DIR", "").strip()
+HOST_BROWSER_DIR = "/host_browser"
+HOST_BROWSER_ROOT = os.environ.get(
+    "HOST_BROWSER_ROOT", os.path.dirname(HOST_DIR),
+).strip()
 LIFTOVER_CHAIN_HG38_TO_HG19 = os.environ.get(
     "LIFTOVER_CHAIN_HG38_TO_HG19",
     "/liftover/hg38ToHg19.over.chain.gz",
@@ -1536,9 +1541,9 @@ def _resolve_exited_status(db, order_id, sample_name, container_name, now, clear
     """Determine completed vs failed for an exited container, then archive and remove it."""
     exit_code = docker_container_exit_code(container_name)
     if exit_code == 0 and _nf_log_succeeded(order_id, sample_name):
-        extra = ", error_message=''" if clear_error else ""
         db.execute(
-            f"UPDATE orders SET status='completed'{extra}, completed_at=?, updated_at=? WHERE id=?",
+            "UPDATE orders SET status='completed', error_message='', "
+            "completed_at=?, updated_at=? WHERE id=?",
             (now, now, order_id),
         )
         _archive_order_bams(db, order_id, sample_name)
@@ -1786,6 +1791,170 @@ def _ensure_offline_nextflow(host_root):
 _analysis_slot_lock = threading.Lock()
 
 
+def _bait_interval_container_path(order, data_host_dir):
+    """Keep legacy NHL selections compatible with the primary-only reference."""
+    relative_path = str(order.get("bed_bait_file") or "").strip()
+    if not relative_path:
+        return ""
+    filename = os.path.basename(relative_path)
+    if (
+        str(order.get("reference") or "").strip().lower() == "hg38"
+        and relative_path == f"hg38/NHL_bed/{filename}"
+        and filename == "KAPA_HyperCap_DS_NHL_Panel_capture_targets_bait.interval_list"
+    ):
+        compatible = os.path.join(
+            data_host_dir, "refs", "hg38_primary", filename,
+        )
+        if os.path.isfile(compatible):
+            return f"/work_nxt_data/refs/hg38_primary/{filename}"
+    return f"/work_nxt_bed/{relative_path}"
+
+
+def _original_fastq_size_info(order):
+    """Return current original R1/R2 sizes for QC provenance display."""
+    fastq_base = FASTQ_SOURCE_DIR if os.path.isdir(FASTQ_SOURCE_DIR) else (
+        FASTQ_HOST_DIR if os.path.isdir(FASTQ_HOST_DIR) else FASTQ_DIR
+    )
+    sizes = []
+    for key in ("r1_fastq", "r2_fastq"):
+        value = str(order.get(key) or "").strip()
+        path = value if os.path.isabs(value) else os.path.join(fastq_base, value)
+        try:
+            sizes.append(os.path.getsize(path) if os.path.isfile(path) else 0)
+        except OSError:
+            sizes.append(0)
+    if not any(sizes):
+        return {}
+    total = sum(sizes)
+    return {
+        "r1_bytes": sizes[0],
+        "r2_bytes": sizes[1],
+        "total_bytes": total,
+        "r1_gb": round(sizes[0] / 1e9, 2),
+        "r2_gb": round(sizes[1] / 1e9, 2),
+        "total_gb": round(total / 1e9, 2),
+    }
+
+
+def _order_subsample_info(order):
+    """Return stored Downsample provenance enriched with original FASTQ sizes."""
+    raw = str(order.get("subsample_info") or "").strip()
+    info = {}
+    if raw:
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                info = parsed
+        except (TypeError, ValueError, json.JSONDecodeError):
+            pass
+    if "enabled" not in info:
+        info["enabled"] = None
+    sizes = _original_fastq_size_info(order)
+    for key, value in sizes.items():
+        info.setdefault(key, value)
+    return info
+
+
+def _original_fastqc_stats(results_root):
+    """Read exact original input read/base counts from published FastQC ZIPs."""
+    if not results_root:
+        return {}
+    fastqc_dir = os.path.join(results_root, "fastqc")
+    zip_paths = sorted(glob.glob(os.path.join(fastqc_dir, "*_fastqc.zip")))
+    if not zip_paths:
+        return {}
+
+    mates = {}
+    total_reads = 0
+    total_bases = 0
+    bases_estimated = False
+
+    for zip_path in zip_paths:
+        try:
+            with zipfile.ZipFile(zip_path) as archive:
+                data_name = next(
+                    (name for name in archive.namelist() if name.endswith("/fastqc_data.txt")),
+                    None,
+                )
+                if not data_name:
+                    continue
+                text = archive.read(data_name).decode("utf-8", errors="replace")
+        except (OSError, zipfile.BadZipFile, KeyError):
+            continue
+
+        basic = {}
+        length_counts = []
+        section = ""
+        for raw_line in text.splitlines():
+            line = raw_line.strip()
+            if line.startswith(">>Basic Statistics"):
+                section = "basic"
+                continue
+            if line.startswith(">>Sequence Length Distribution"):
+                section = "lengths"
+                continue
+            if line.startswith(">>END_MODULE"):
+                section = ""
+                continue
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split("\t")
+            if section == "basic" and len(parts) >= 2:
+                basic[parts[0]] = parts[1]
+            elif section == "lengths" and len(parts) >= 2:
+                try:
+                    count = float(parts[1])
+                    if "-" in parts[0]:
+                        low, high = parts[0].split("-", 1)
+                        length = (float(low) + float(high)) / 2.0
+                        bases_estimated = True
+                    else:
+                        length = float(parts[0])
+                    length_counts.append((length, count))
+                except (TypeError, ValueError):
+                    continue
+
+        try:
+            reads = int(float(basic.get("Total Sequences", 0) or 0))
+        except (TypeError, ValueError):
+            reads = 0
+        bases = int(round(sum(length * count for length, count in length_counts)))
+        if bases <= 0 and reads > 0:
+            sequence_length = str(basic.get("Sequence length", "") or "")
+            try:
+                if "-" in sequence_length:
+                    low, high = sequence_length.split("-", 1)
+                    length = (float(low) + float(high)) / 2.0
+                    bases_estimated = True
+                else:
+                    length = float(sequence_length)
+                bases = int(round(reads * length))
+            except (TypeError, ValueError):
+                bases = 0
+
+        filename = os.path.basename(zip_path)
+        mate = "r1" if re.search(r"(?:^|_)R1(?:_|$)", filename, re.IGNORECASE) else (
+            "r2" if re.search(r"(?:^|_)R2(?:_|$)", filename, re.IGNORECASE) else filename
+        )
+        mates[mate] = {
+            "reads": reads,
+            "bases": bases,
+            "throughput_mb": round(bases / 1e6, 1) if bases else None,
+        }
+        total_reads += reads
+        total_bases += bases
+
+    if total_reads <= 0:
+        return {}
+    return {
+        "total_reads": total_reads,
+        "total_bases": total_bases,
+        "throughput_mb": round(total_bases / 1e6, 1) if total_bases else None,
+        "bases_estimated": bases_estimated,
+        "mates": mates,
+    }
+
+
 def start_analysis(
     order, force=False, resume=True, started_by_user_id=None,
     extra_nf_params=None, queue_if_busy=False,
@@ -1964,35 +2133,32 @@ def start_analysis(
     enable_sub = str(effective_settings.get("enable_subsampling", "false")).lower() in ("true", "1", "yes")
     sub_threshold_gb = float(effective_settings.get("subsample_threshold_gb", "20") or "20")
     do_subsample = False
-    subsample_info_dict = {}
-    if enable_sub:
-        fastq_base = FASTQ_SOURCE_DIR if os.path.isdir(FASTQ_SOURCE_DIR) else FASTQ_DIR
-        r1_path_host = os.path.join(fastq_base, order["r1_fastq"])
-        r2_path_host = os.path.join(fastq_base, order["r2_fastq"])
-        try:
-            r1_bytes = os.path.getsize(r1_path_host) if os.path.isfile(r1_path_host) else 0
-            r2_bytes = os.path.getsize(r2_path_host) if os.path.isfile(r2_path_host) else 0
-            total_gb = (r1_bytes + r2_bytes) / 1e9
-            if total_gb >= sub_threshold_gb:
-                do_subsample = True
-                subsample_info_dict = {
-                    "enabled": True,
-                    "r1_gb": round(r1_bytes / 1e9, 2),
-                    "r2_gb": round(r2_bytes / 1e9, 2),
-                    "total_gb": round(total_gb, 2),
-                    "threshold_gb": sub_threshold_gb,
-                    "target_reads": int(bl_seqtk_size),
-                    "seed": int(bl_seqtk_seed),
-                }
-        except OSError:
-            pass
-    # Persist subsample_info in order record
-    sub_info_json = json.dumps(subsample_info_dict) if subsample_info_dict else ""
-    db.execute(
-        "UPDATE orders SET subsample_info=? WHERE id=?",
-        (sub_info_json, order_id),
-    )
-    db.commit()
+    subsample_info_dict = _original_fastq_size_info(order)
+    if subsample_info_dict:
+        do_subsample = bool(
+            enable_sub
+            and subsample_info_dict["total_gb"] >= sub_threshold_gb
+        )
+        subsample_info_dict.update({
+            "enabled": do_subsample,
+            "configured": enable_sub,
+            "threshold_gb": sub_threshold_gb,
+            "target_reads": int(bl_seqtk_size),
+            "seed": int(bl_seqtk_seed),
+        })
+    # QC-only/precomputed reruns must preserve the provenance of the original
+    # FASTQ analysis instead of replacing it with the rerun's --subsample flag.
+    if not skip_fastq_check:
+        sub_info_json = (
+            json.dumps(subsample_info_dict) if subsample_info_dict else ""
+        )
+        db.execute(
+            "UPDATE orders SET subsample_info=? WHERE id=?",
+            (sub_info_json, order_id),
+        )
+        db.commit()
+    else:
+        do_subsample = False
 
     uid_gid = subprocess.run(["id", "-u"], capture_output=True, text=True).stdout.strip()
     gid = subprocess.run(["id", "-g"], capture_output=True, text=True).stdout.strip()
@@ -2092,7 +2258,10 @@ def start_analysis(
             nf_cmd.extend(["--primary_bed", f"/work_nxt_bed/{order['bed_primary_file']}"])
         # Bait interval list (HsMetrics BAIT and TARGET)
         if order.get("bed_bait_file"):
-            nf_cmd.extend(["--bait_intervals", f"/work_nxt_bed/{order['bed_bait_file']}"])
+            nf_cmd.extend([
+                "--bait_intervals",
+                _bait_interval_container_path(order, data_host_dir),
+            ])
 
         if order.get("delete_intermediate") == "Y":
             nf_cmd.append("--delete_intermediate")
@@ -2305,6 +2474,47 @@ def browse_bed(subdir="", all_files=False):
         "files": files,
         "current_path": subdir,
         "parent_path": os.path.dirname(subdir) if subdir else None,
+    }
+
+
+def browse_host_directory(container_root, host_root, subdir=""):
+    """List directories below one configured bind mount without allowing escape."""
+    base = os.path.realpath(container_root)
+    relative = os.path.normpath(str(subdir or "").strip()).lstrip(os.sep)
+    if relative == ".":
+        relative = ""
+    target = os.path.realpath(os.path.join(base, relative))
+    try:
+        inside_root = os.path.commonpath((base, target)) == base
+    except ValueError:
+        inside_root = False
+    if not inside_root:
+        raise ValueError("허용된 디렉토리 범위를 벗어날 수 없습니다.")
+
+    directories = []
+    if os.path.isdir(target):
+        for name in sorted(os.listdir(target)):
+            if name.startswith("."):
+                continue
+            full = os.path.join(target, name)
+            if not os.path.isdir(full):
+                continue
+            resolved = os.path.realpath(full)
+            try:
+                if os.path.commonpath((base, resolved)) != base:
+                    continue
+            except ValueError:
+                continue
+            child = os.path.join(relative, name) if relative else name
+            directories.append({"name": name, "path": child})
+
+    return {
+        "directories": directories,
+        "current_path": relative,
+        "current_host_path": (
+            os.path.join(host_root, relative) if relative else host_root
+        ),
+        "parent_path": os.path.dirname(relative) if relative else None,
     }
 
 
@@ -2895,6 +3105,14 @@ def _preset_mutation_payload(data, existing=None):
     old_config = json.loads(existing["config_json"]) if existing else None
     config_input = data.get("config", old_config)
     config = _normalize_preset_config(config_input, old_config)
+    _validate_reference_bed_compatibility(
+        config.get("reference"),
+        (
+            ("Capture BED", config.get("bed_file")),
+            ("Primary BED", config.get("bed_primary_file")),
+            ("Bait Interval List", config.get("bed_bait_file")),
+        ),
+    )
     default_value = data.get("is_default", existing["is_default"] if existing else False)
     if isinstance(default_value, str):
         if default_value.strip().lower() not in ("true", "false", "1", "0"):
@@ -3423,8 +3641,11 @@ def api_update_order(order_id):
     row = db.execute("SELECT * FROM orders WHERE id=?", (order_id,)).fetchone()
     if not row:
         return jsonify({"success": False, "error": "Order not found"}), 404
-    if row["status"] not in ("registered", "failed", "cancelled"):
-        return jsonify({"success": False, "error": "Only registered/failed/cancelled orders can be edited"}), 400
+    if row["status"] not in ("registered", "failed", "cancelled", "completed"):
+        return jsonify({
+            "success": False,
+            "error": "실행 중이거나 대기 중인 오더는 수정할 수 없습니다.",
+        }), 400
 
     data = request.json or {}
     now = datetime.now().isoformat()
@@ -3524,8 +3745,6 @@ def api_update_order(order_id):
 
     params.append(order_id)
     db.execute(f"UPDATE orders SET {', '.join(sets)} WHERE id=?", params)
-    if new_status == "completed":
-        _archive_order_bams(db, order_id, row["sample_name"])
     db.commit()
     return jsonify({"success": True})
 
@@ -3680,13 +3899,6 @@ def api_rerun_qc(order_id):
     if aligned_candidates:
         extra_nf += ["--qc_aligned_bam", _host_to_work_nxt(aligned_candidates[0])]
 
-    if order.get("bed_file"):
-        extra_nf += ["--target_bed",    f"/work_nxt_bed/{order['bed_file']}"]
-    if order.get("bed_primary_file"):
-        extra_nf += ["--primary_bed",   f"/work_nxt_bed/{order['bed_primary_file']}"]
-    if order.get("bed_bait_file"):
-        extra_nf += ["--bait_intervals", f"/work_nxt_bed/{order['bed_bait_file']}"]
-
     try:
         cid = start_analysis(
             order,
@@ -3824,185 +4036,6 @@ def api_reannotate(order_id):
         return jsonify({"success": False, "error": str(e)}), 500
 
 
-@app.route("/api/orders/<order_id>/promote_to_longitudinal", methods=["POST"])
-def api_promote_to_longitudinal(order_id):
-    """Convert an already-completed Followup order in-place to a Longitudinal
-    order and trigger a Nextflow `-resume` run.
-
-    Use case: Baseline, Germline, AND a Followup order have all been analyzed
-    as regular orders. The user later decides to add Longitudinal comparison
-    for that Followup. Instead of creating a new order, the existing Followup
-    order is "promoted":
-
-      - order_type           = 'longitudinal'
-      - baseline_order_id    = <chosen completed baseline>
-      - germline_order_id    = <chosen completed germline>
-      - followup_order_ids   = (optional) prior followups for VAF trend
-      - reuse_work_order_id  = '' (use this order's own work dir)
-
-    Because work-dir / NXF_HOME / samplesheet are unchanged, Nextflow's
-    -resume hits the cache and only the new processes (select_reporter,
-    longitudinal) actually execute.
-    """
-    db = get_db()
-    row = db.execute("SELECT * FROM orders WHERE id=?", (order_id,)).fetchone()
-    if not row:
-        return jsonify({"success": False, "error": "Order not found"}), 404
-    order = dict_from_row(row)
-
-    if (order.get("status") or "") != "completed":
-        return jsonify({
-            "success": False,
-            "error": "분석 완료(completed) 상태의 오더만 Longitudinal로 변환할 수 있습니다.",
-        }), 400
-    service = _get_service(db, order.get("service_id") or "")
-    if not service or not service["supports_longitudinal"]:
-        return jsonify({
-            "success": False,
-            "error": "이 서비스는 Longitudinal 분석을 지원하지 않습니다.",
-        }), 400
-    if (order.get("order_type") or "") == "longitudinal":
-        return jsonify({"success": False, "error": "이미 Longitudinal 오더입니다."}), 400
-    if not longitudinal_feature_enabled():
-        return jsonify({"success": False, "error": "Longitudinal 분석이 설정에서 비활성화되어 있습니다."}), 403
-
-    data = request.json or {}
-    baseline_id = (data.get("baseline_order_id") or "").strip()
-    germline_id = (data.get("germline_order_id") or "").strip()
-    if not baseline_id or not germline_id:
-        return jsonify({
-            "success": False,
-            "error": "Baseline 오더와 Germline 오더를 모두 선택해야 합니다.",
-        }), 400
-    if baseline_id == order_id or germline_id == order_id:
-        return jsonify({
-            "success": False,
-            "error": "Baseline/Germline 오더는 변환 대상 오더 자신일 수 없습니다.",
-        }), 400
-
-    try:
-        _validate_longitudinal_peers(db, {
-            "baseline_order_id": baseline_id,
-            "germline_order_id": germline_id,
-            "reference": order.get("reference") or "hg38",
-        })
-    except RuntimeError as exc:
-        return jsonify({"success": False, "error": str(exc)}), 400
-
-    followup_ids_raw = data.get("followup_order_ids", "")
-    if isinstance(followup_ids_raw, list):
-        followup_ids = ",".join([fid.strip() for fid in followup_ids_raw if fid and str(fid).strip()])
-    else:
-        followup_ids = str(followup_ids_raw or "").strip()
-    # Reject self-reference in followup list
-    if followup_ids:
-        if order_id in [fid.strip() for fid in followup_ids.split(",")]:
-            return jsonify({
-                "success": False,
-                "error": "이전 Followup 목록에 변환 대상 오더 자신을 포함할 수 없습니다.",
-            }), 400
-
-    now = datetime.now().isoformat()
-    db.execute(
-        """UPDATE orders
-              SET order_type='longitudinal',
-                  baseline_order_id=?,
-                  germline_order_id=?,
-                  followup_order_ids=?,
-                  reuse_work_order_id='',
-                  status='queued',
-                  error_message='',
-                  updated_at=?
-            WHERE id=?""",
-        (baseline_id, germline_id, followup_ids, now, order_id),
-    )
-    db.commit()
-
-    # Re-fetch with updated columns and trigger a resume run.
-    order = dict_from_row(db.execute("SELECT * FROM orders WHERE id=?", (order_id,)).fetchone())
-    container_name = (order.get("container_name") or "").strip() or f"nxt_{order['sample_name']}_{order_id[:14]}"
-    subprocess.run(["docker", "rm", "-f", container_name], capture_output=True, timeout=10)
-    _cleanup_nf_lock(order_id)
-
-    # ── Bypass mode: use published BAM + annotated TXT when work dir is sparse ──
-    # When delete_intermediate=Y cleaned the work dir, we can skip the heavy
-    # FASTQ→BAM→VarDict steps by pointing Nextflow directly at the published
-    # outputs that were preserved in results/<order_id>/<sample>/output/.
-    sample = order["sample_name"]
-    bypass_params = []
-    root = _order_results_root(order)
-
-    bam_pattern = ""
-    ann_pattern = ""
-    if root:
-        bam_pattern = os.path.join(root, "output", "bam", f"{sample}_clipped_sorted.bam")
-        ann_pattern = os.path.join(root, "output", f"{sample}_vardict_annotated_vcf.txt")
-        if not os.path.isfile(ann_pattern):
-            candidates = glob.glob(
-                os.path.join(root, "output", "**", f"{sample}_vardict_annotated_vcf.txt"),
-                recursive=True,
-            )
-            if candidates:
-                ann_pattern = candidates[0]
-
-    if bam_pattern and ann_pattern and os.path.isfile(bam_pattern) and os.path.isfile(ann_pattern):
-        bai_path = bam_pattern + ".bai"
-        if not os.path.isfile(bai_path):
-            bai_candidates = glob.glob(os.path.join(root, "output", "bam", "*.bai"))
-            bai_path = bai_candidates[0] if bai_candidates else bam_pattern + ".bai"
-
-        bypass_params = [
-            "--precomputed_bam",     _host_to_work_nxt(bam_pattern),
-            "--precomputed_bai",     _host_to_work_nxt(bai_path),
-            "--precomputed_ann_txt", _host_to_work_nxt(ann_pattern),
-        ]
-        bypass_mode = True
-    else:
-        bypass_mode = False
-
-    # Warn if the work directory has few cached tasks (delete_intermediate may have cleaned it up)
-    # and we also could not find published outputs for bypass mode.
-    work_dir = os.path.join(BASE_DIR, "work", order_id)
-    cached_count = 0
-    if os.path.isdir(work_dir):
-        try:
-            cached_count = len(glob.glob(os.path.join(work_dir, "**", ".exitcode"), recursive=True))
-        except Exception:
-            pass
-
-    if bypass_mode:
-        resume_warning = ""  # bypass: no full re-run needed
-    elif cached_count < 10:
-        resume_warning = (
-            "중간 파일이 삭제된 상태여서 전체 파이프라인을 처음부터 재실행합니다 "
-            "(delete_intermediate 옵션이 켜져 있었던 것으로 추정됩니다). "
-            "완료 후 Longitudinal 단계가 자동으로 이어집니다."
-        )
-    else:
-        resume_warning = ""
-
-    try:
-        cid = start_analysis(
-            order, force=False, resume=(not bypass_mode), started_by_user_id=session.get("user_id") or "",
-            extra_nf_params=bypass_params if bypass_mode else None,
-        )
-        mode_msg = "Bypass 모드 (published BAM 재사용): SELECT_REPORTER + Longitudinal 단계만 실행합니다." if bypass_mode else "Nextflow -resume 으로 재실행합니다."
-        return jsonify({
-            "success": True,
-            "container_id": cid,
-            "message": f"Longitudinal 분석을 시작했습니다. {mode_msg}",
-            "warning": resume_warning,
-            "bypass_mode": bypass_mode,
-        })
-    except Exception as e:
-        db.execute(
-            "UPDATE orders SET status='failed', error_message=?, updated_at=? WHERE id=?",
-            (str(e), datetime.now().isoformat(), order_id),
-        )
-        db.commit()
-        return jsonify({"success": False, "error": str(e)}), 500
-
-
 @app.route("/api/orders/<order_id>/delete", methods=["DELETE"])
 def api_delete_order(order_id):
     db = get_db()
@@ -4135,6 +4168,43 @@ def api_fastq_files():
 def api_bed_files():
     all_files = request.args.get("all", "false").lower() == "true"
     return jsonify(browse_bed(request.args.get("path", ""), all_files=all_files))
+
+
+@app.route("/api/host_directories")
+def api_host_directories():
+    if not is_admin_user(session.get("user_id")):
+        return jsonify({"error": "관리자만 데이터 경로를 변경할 수 있습니다."}), 403
+    kind = str(request.args.get("kind") or "").strip().lower()
+    env = read_env_file()
+    configured_paths = {
+        "fastq": env.get("FASTQ_HOST_DIR") or FASTQ_HOST_DIR,
+        "bed": env.get("BED_HOST_DIR") or BED_HOST_DIR,
+        "bam": env.get("BAM_BACKUP_HOST_DIR") or BAM_BACKUP_HOST_DIR,
+    }
+    if kind not in configured_paths:
+        return jsonify({"error": "지원하지 않는 디렉토리 종류입니다."}), 400
+    browser_host_root = (
+        env.get("HOST_BROWSER_ROOT") or HOST_BROWSER_ROOT
+        or os.path.dirname(HOST_DIR)
+    )
+    requested_path = request.args.get("path")
+    if requested_path is None:
+        configured = str(configured_paths[kind] or "").strip()
+        try:
+            if configured and os.path.commonpath(
+                (os.path.normpath(browser_host_root), os.path.normpath(configured))
+            ) == os.path.normpath(browser_host_root):
+                requested_path = os.path.relpath(configured, browser_host_root)
+            else:
+                requested_path = ""
+        except ValueError:
+            requested_path = ""
+    try:
+        return jsonify(browse_host_directory(
+            HOST_BROWSER_DIR, browser_host_root, requested_path,
+        ))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
 
 
 @app.route("/api/results_image/<path:rel_path>")
@@ -4390,13 +4460,9 @@ def api_qc_data(order_id):
         "order_name": order.get("order_name", ""),
     }
 
-    # Subsampling info (stored at analysis-start time)
-    sub_info_raw = order.get("subsample_info", "") or ""
-    if sub_info_raw:
-        try:
-            result["subsample_info"] = json.loads(sub_info_raw)
-        except Exception:
-            pass
+    # Downsample provenance plus current original FASTQ sizes. Historical
+    # orders without stored provenance are explicitly reported as unknown.
+    result["subsample_info"] = _order_subsample_info(order)
 
     # 1. fastp
     fastp_path = os.path.join(trim_dir, "fastp.json")
@@ -4428,6 +4494,31 @@ def api_qc_data(order_id):
                 result["fastp"]["adapter_trimmed_reads"] = fj.get("adapter_cutting", {}).get("adapter_trimmed_reads", 0)
         except Exception:
             pass
+
+    # FastQC runs on the original FASTQs before optional seqtk downsampling.
+    # Compare those exact input counts with fastp's post-downsampling input.
+    original_qc = _original_fastqc_stats(root)
+    if original_qc:
+        result["original_fastq_qc"] = original_qc
+        sub_info = result["subsample_info"]
+        processed_reads = int((result.get("fastp") or {}).get("before_total_reads") or 0)
+        processed_bases = int((result.get("fastp") or {}).get("before_total_bases") or 0)
+        original_reads = int(original_qc.get("total_reads") or 0)
+        original_bases = int(original_qc.get("total_bases") or 0)
+        if processed_reads > 0:
+            sub_info["processed_reads"] = processed_reads
+        if processed_bases > 0:
+            sub_info["processed_bases"] = processed_bases
+            sub_info["processed_throughput_mb"] = round(processed_bases / 1e6, 1)
+        if sub_info.get("enabled") is True and original_reads > 0 and processed_reads > 0:
+            retained_pct = min(100.0, processed_reads / original_reads * 100.0)
+            sub_info["retained_pct"] = round(retained_pct, 2)
+            sub_info["reduced_pct"] = round(max(0.0, 100.0 - retained_pct), 2)
+        elif sub_info.get("enabled") is False:
+            sub_info["retained_pct"] = 100.0
+            sub_info["reduced_pct"] = 0.0
+        if original_bases > 0:
+            sub_info["original_throughput_mb"] = round(original_bases / 1e6, 1)
 
     # 2. Alignment summary (umi_deduped and aligned)
     for label in ["umi_deduped", "aligned"]:
@@ -4771,7 +4862,17 @@ def api_qc_report_txt(order_id):
     qs = d.get("qc_summary")
     if qs:
         h("QC Key Metrics")
-        if "throughput_mb"       in qs: row_kv("Throughput (Mb)",                        f"{qs['throughput_mb']:,.1f}")
+        if "throughput_mb" in qs:
+            throughput_label = (
+                "Throughput (Mb, Downsampled)"
+                if (d.get("subsample_info") or {}).get("enabled") is True
+                else "Throughput (Mb)"
+            )
+            row_kv(throughput_label, f"{qs['throughput_mb']:,.1f}")
+            original_throughput = (d.get("original_fastq_qc") or {}).get("throughput_mb")
+            if original_throughput is not None:
+                approx = "~" if (d.get("original_fastq_qc") or {}).get("bases_estimated") else ""
+                row_kv("Throughput (Mb, Original)", f"{approx}{original_throughput:,.1f}")
         if "mapped_pct"          in qs: row_kv("Alignment Rate (%)",                    f"{qs['mapped_pct']:.2f}%")
         if "selected_bases_pct"  in qs: row_kv("On-Target % (Capture ±250bp)",         f"{qs['selected_bases_pct']:.2f}%")
         if "ontarget_pct"        in qs: row_kv("On-Target Reads (%, Capture)",          f"{qs['ontarget_pct']:.2f}%")
@@ -4780,22 +4881,47 @@ def api_qc_report_txt(order_id):
         if "uniformity_100x"     in qs: row_kv("Coverage Uniformity (>=100x, %)",      f"{qs['uniformity_100x']:.2f}%")
         if "duplicated_pct"      in qs: row_kv("Duplication (%)",                       f"{qs['duplicated_pct']:.2f}%")
 
-    # Subsampling
+    # Downsampling provenance and original FASTQ size
     sub = d.get("subsample_info")
-    if sub and sub.get("enabled"):
-        h("Subsampling")
-        row_kv("R1 size (GB)", sub.get("r1_gb",""))
-        row_kv("R2 size (GB)", sub.get("r2_gb",""))
-        row_kv("Total size (GB)", sub.get("total_gb",""))
-        row_kv("Threshold (GB)", sub.get("threshold_gb",""))
-        row_kv("Target reads", sub.get("target_reads",""))
-        row_kv("Seed", sub.get("seed",""))
+    if sub:
+        h("Downsampling / Original FASTQ")
+        status = sub.get("enabled")
+        row_kv(
+            "Downsampling",
+            "Applied" if status is True else (
+                "Not applied" if status is False else "Unknown (legacy metadata)"
+            ),
+        )
+        row_kv("Original R1 size (GB)", sub.get("r1_gb", ""))
+        row_kv("Original R2 size (GB)", sub.get("r2_gb", ""))
+        row_kv("Original total size (GB)", sub.get("total_gb", ""))
+        if status is True:
+            row_kv("Threshold (GB)", sub.get("threshold_gb", ""))
+            row_kv("Target reads", sub.get("target_reads", ""))
+            row_kv("Seed", sub.get("seed", ""))
+            if sub.get("retained_pct") is not None:
+                row_kv("Original reads retained (%)", f"{sub['retained_pct']:.2f}%")
+                row_kv("Reads reduced (%)", f"{sub.get('reduced_pct', 0):.2f}%")
+        original_qc = d.get("original_fastq_qc") or {}
+        if original_qc.get("total_reads") is not None:
+            row_kv("Original total reads", f"{original_qc['total_reads']:,}")
+        if original_qc.get("throughput_mb") is not None:
+            approx = "~" if original_qc.get("bases_estimated") else ""
+            row_kv("Original throughput (Mb)", f"{approx}{original_qc['throughput_mb']:,.1f}")
 
     # fastp
     fp = d.get("fastp")
     if fp:
         h("Adapter Trimming (fastp)")
-        row_kv("Reads before filtering", fp.get("before_total_reads",""))
+        reads_label = (
+            "Reads before filtering (Downsampled)"
+            if (d.get("subsample_info") or {}).get("enabled") is True
+            else "Reads before filtering"
+        )
+        row_kv(reads_label, fp.get("before_total_reads",""))
+        original_reads = (d.get("original_fastq_qc") or {}).get("total_reads")
+        if original_reads is not None:
+            row_kv("Reads before filtering (Original)", original_reads)
         row_kv("Reads after filtering", fp.get("after_total_reads",""))
         row_kv("Passed filter reads", fp.get("passed_filter_reads",""))
         row_kv("Low quality reads (removed)", fp.get("low_quality_reads",""))

@@ -107,6 +107,7 @@ tar -czf "$SOURCE_TAR" \
     --exclude="$(basename $REPO_DIR)/fastq" \
     --exclude="$(basename $REPO_DIR)/.git" \
     --exclude="$(basename $REPO_DIR)/deploy/patches" \
+    --exclude="$(basename $REPO_DIR)/deploy/v*_full" \
     --exclude="$(basename $REPO_DIR)/deploy/images" \
     --exclude="$(basename $REPO_DIR)/deploy/*.tar" \
     --exclude="$(basename $REPO_DIR)/deploy/*.tar.gz" \
