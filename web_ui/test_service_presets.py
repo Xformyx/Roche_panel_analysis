@@ -460,6 +460,72 @@ class ServicePresetApiTest(unittest.TestCase):
         self.assertEqual(recent[0]["service_name"], "Oncology")
         self.assertEqual(recent[0]["service_color"], "#7C3AED")
 
+    def test_preset_update_refreshes_orders_using_it(self):
+        services = self.client.get("/api/services").get_json()["services"]
+        oncology = next(service for service in services if service["id"] == "oncology")
+        preset = next(item for item in oncology["presets"] if item["is_default"])
+        order_id = self.client.post("/api/orders", json={
+            "service_id": "oncology",
+            "preset_id": preset["id"],
+            "sample_name": "SYNC-1",
+            "r1_fastq": "SYNC-1_R1.fastq.gz",
+            "r2_fastq": "SYNC-1_R2.fastq.gz",
+            "af_threshold": 0.2,
+            "bed_file": "hg38/custom.bed",
+        }).get_json()["order_id"]
+        other = self.client.post("/api/service-presets", json={
+            "service_id": "oncology",
+            "name": "Oncology other",
+            "is_default": False,
+            "config": {"reference": "hg38", "af_threshold": 0.01},
+        }).get_json()["preset"]
+        other_order_id = self.client.post("/api/orders", json={
+            "service_id": "oncology",
+            "preset_id": other["id"],
+            "sample_name": "SYNC-2",
+            "r1_fastq": "SYNC-2_R1.fastq.gz",
+            "r2_fastq": "SYNC-2_R2.fastq.gz",
+        }).get_json()["order_id"]
+
+        updated = self.client.put("/api/service-presets/" + preset["id"], json={
+            "service_id": "oncology",
+            "name": preset["name"],
+            "is_default": True,
+            "config": {
+                "subsample_threshold_gb": "20",
+                "bed_file": "hg38/NHL_bed/updated.bed",
+                "af_threshold": 0.03,
+            },
+        })
+        self.assertEqual(updated.status_code, 200)
+        self.assertEqual(updated.get_json()["updated_orders"], 1)
+        order = self.client.get("/api/orders/" + order_id).get_json()
+        snapshot = json.loads(order["preset_snapshot"])
+        self.assertEqual(snapshot["subsample_threshold_gb"], "20")
+        self.assertEqual(snapshot["af_threshold"], 0.03)
+        self.assertEqual(order["af_threshold"], 0.03)
+        self.assertEqual(order["bed_file"], "hg38/NHL_bed/updated.bed")
+        untouched = self.client.get("/api/orders/" + other_order_id).get_json()
+        self.assertEqual(json.loads(untouched["preset_snapshot"])["af_threshold"], 0.01)
+
+        created = self.client.post("/api/cases", json=self._longitudinal_case_payload()).get_json()
+        germline_id = created["order_ids"]["germline"]
+        with sqlite3.connect(target.DB_FILE) as db:
+            db.execute(
+                "UPDATE orders SET preset_id=? WHERE id=?",
+                (other["id"], germline_id),
+            )
+        conflict = self.client.put("/api/service-presets/" + other["id"], json={
+            "service_id": "oncology",
+            "name": other["name"],
+            "is_default": False,
+            "config": {"reference": "hg38"},
+        })
+        self.assertEqual(conflict.status_code, 400)
+        self.assertIn("Reference", conflict.get_json()["error"])
+        germline = self.client.get("/api/orders/" + germline_id).get_json()
+        self.assertEqual(germline["reference"], "hg19")
+
     def _longitudinal_case_payload(self):
         return {
             "service_id": "lymphoma",

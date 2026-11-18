@@ -18,10 +18,17 @@ include { COLLECT_INSERT_SIZE                              } from '../modules/qc
 include { REFERENCE_BUILD_INFO                            } from '../modules/qc_metrics'
 include { COUNT_READS as COUNT_READS_CAPTURE              } from '../modules/qc_metrics'
 include { COUNT_READS as COUNT_READS_PRIMARY              } from '../modules/qc_metrics'
+include { COUNT_READS as COUNT_READS_CAPTURE_FINAL        } from '../modules/qc_metrics'
+include { COUNT_READS as COUNT_READS_PRIMARY_FINAL        } from '../modules/qc_metrics'
+include { WRITE_QC_SOURCE_MANIFEST                        } from '../modules/qc_metrics'
+include { WRITE_QC_SOURCE_MANIFEST as WRITE_QC_SOURCE_MANIFEST_FINAL } from '../modules/qc_metrics'
 include { BED_TO_INTERVAL_LIST as BED_TO_ILIST_CAPTURE    } from '../modules/hs_metrics'
+include { BED_TO_INTERVAL_LIST as BED_TO_ILIST_FINAL      } from '../modules/hs_metrics'
 include { COLLECT_HS_METRICS as HS_METRICS_ALIGNED        } from '../modules/hs_metrics'
 include { COLLECT_HS_METRICS as HS_METRICS_DEDUPED        } from '../modules/hs_metrics'
+include { COLLECT_HS_METRICS as HS_METRICS_FINAL          } from '../modules/hs_metrics'
 include { MISMATCH_RATE                                   } from '../modules/mismatch_rate'
+include { MISMATCH_RATE as MISMATCH_RATE_FINAL            } from '../modules/mismatch_rate'
 
 workflow QC_REPORT {
 
@@ -115,6 +122,9 @@ workflow QC_REPORT {
     // 9. Mismatch rate (deduped BAM, capture BED — wider region for background calc)
     MISMATCH_RATE(deduped_bam_ch, capture_bed, blocklist, bsgenome_ref)
 
+    // Both BAMs were measured in this run. Replaces a previous final-only marker.
+    WRITE_QC_SOURCE_MANIFEST(sample_ids_ch, 'full')
+
     emit:
     alignment_metrics        = COLLECT_ALIGNMENT_METRICS.out.metrics
     insert_metrics           = COLLECT_INSERT_SIZE.out.metrics
@@ -125,4 +135,62 @@ workflow QC_REPORT {
     hs_metrics_ded           = HS_METRICS_DEDUPED.out.hs_metrics
     mismatch                 = MISMATCH_RATE.out.mismatch
     reference_build          = REFERENCE_BUILD_INFO.out.info
+}
+
+/*
+ * QC refresh when the first-pass BAM has already been deleted.
+ * Rewrites only metrics that the published final BAM and the current BED can produce.
+ * Alignment, insert size, MarkDuplicates, and the aligned on-target/HsMetrics files
+ * are not published, so the previous results stay in QC_report/.
+ */
+workflow QC_REPORT_FINAL_ONLY {
+
+    take:
+    deduped_bam_ch    // tuple(sample_id, bam) - published final BAM
+    genome_fasta
+    genome_dict
+    genome_fai
+    capture_bed
+    primary_bed
+    bait_ilist
+    blocklist
+    bsgenome_ref
+
+    main:
+
+    deduped_labeled = deduped_bam_ch.map { sid, bam -> tuple(sid, 'umi_deduped', bam) }
+    sample_ids_ch = deduped_bam_ch.map { sid, bam -> sid }
+
+    COUNT_READS_CAPTURE_FINAL(
+        deduped_labeled,
+        genome_fasta,
+        genome_dict,
+        genome_fai,
+        capture_bed,
+        'capture'
+    )
+    COUNT_READS_PRIMARY_FINAL(
+        deduped_labeled,
+        genome_fasta,
+        genome_dict,
+        genome_fai,
+        primary_bed,
+        'primary'
+    )
+
+    if (bait_ilist) {
+        hs_ilist_ch = sample_ids_ch.map { sid -> tuple(sid, bait_ilist) }
+    } else {
+        BED_TO_ILIST_FINAL(sample_ids_ch, capture_bed, genome_dict, "capture_bait")
+        hs_ilist_ch = BED_TO_ILIST_FINAL.out.interval_list
+            .map { sid, name, ilist -> tuple(sid, ilist) }
+    }
+
+    hs_input = deduped_bam_ch
+        .join(hs_ilist_ch)
+        .map { sid, bam, ilist -> tuple(sid, 'umi_deduped', bam, ilist, ilist) }
+    HS_METRICS_FINAL(hs_input, genome_fasta, genome_dict, genome_fai)
+
+    MISMATCH_RATE_FINAL(deduped_bam_ch, capture_bed, blocklist, bsgenome_ref)
+    WRITE_QC_SOURCE_MANIFEST_FINAL(sample_ids_ch, 'final_bam_only')
 }

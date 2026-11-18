@@ -24,6 +24,12 @@ __pycache__/
 .eggs/
 *.egg
 
+# ===== Local user-guide capture tools =====
+.playwright/
+.venv-user-guide/
+.guide-libs/
+docs/user-guide/screenshots/
+
 # ===== Deploy (offline bundle artifacts) =====
 # Track scripts and docs, but ignore built artifacts and subdirectories
 deploy/*

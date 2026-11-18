@@ -41,7 +41,8 @@ curl http://localhost:8002/api/version
 docker ps --filter name=roche_nxt_web
 ```
 
-웹 UI 버전은 `2.0.0`이어야 합니다. BED 루트는
+웹 UI 버전은 `2.0.0`이어야 합니다. 사용자 안내서는 같은 디렉터리의
+`Roche_nxt_v2.0.0_User_Guide_KO.pptx`입니다. BED 루트는
 `<DATA_HOST_DIR>/bed`, primary-compatible NHL Bait는
 `<DATA_HOST_DIR>/bed/hg38/NHL_bed/KAPA_HyperCap_DS_NHL_Panel_capture_targets_bait.interval_list`
 입니다.

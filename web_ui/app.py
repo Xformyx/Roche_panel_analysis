@@ -776,6 +776,8 @@ def init_db():
         ("bam_archive_path", "TEXT DEFAULT ''"),
         ("bam_archive_status", "TEXT DEFAULT ''"),
         ("bam_archive_error", "TEXT DEFAULT ''"),
+        # How a queued order should start: start | resume | force
+        ("pending_launch", "TEXT DEFAULT ''"),
     ]:
         try:
             conn.execute(f"ALTER TABLE orders ADD COLUMN {col} {coldef}")
@@ -1101,6 +1103,57 @@ def _order_values_from_snapshot(snapshot):
         "bed_primary_file": snapshot["bed_primary_file"],
         "bed_bait_file": snapshot["bed_bait_file"],
     }
+
+
+def _propagate_preset_to_orders(db, preset_id, preset_name, config, now=None):
+    """Copy a preset onto every order that still selects it.
+
+    The preset is the source of the order's analysis settings. A later edit of
+    one order remains until this preset is saved again. An analysis that has
+    already started keeps the parameters it was launched with.
+    """
+    snapshot = _normalize_preset_config(config)
+    resolved = _order_values_from_snapshot(snapshot)
+    now = now or datetime.now().isoformat()
+    rows = db.execute(
+        "SELECT id, case_id, sample_name FROM orders WHERE preset_id=?",
+        (preset_id,),
+    ).fetchall()
+    reference = resolved["reference"]
+    for row in rows:
+        case_id = (row["case_id"] or "").strip()
+        if not case_id:
+            continue
+        peer = db.execute(
+            """SELECT sample_name, reference FROM orders
+               WHERE case_id=? AND id!=? AND IFNULL(preset_id, '')!=?
+                 AND IFNULL(reference, '')!='' AND reference!=?
+               LIMIT 1""",
+            (case_id, row["id"], preset_id, reference),
+        ).fetchone()
+        if peer:
+            raise ValueError(
+                f"{row['sample_name']}와 같은 Case의 {peer['sample_name']}는 "
+                f"Reference {peer['reference']}입니다. Preset Reference를 "
+                f"{reference}로 바꾸면 한 Case 안에서 Reference가 달라집니다."
+            )
+    snapshot_json = json.dumps(snapshot, ensure_ascii=False, sort_keys=True)
+    for row in rows:
+        db.execute(
+            """UPDATE orders
+               SET preset_name=?, preset_snapshot=?,
+                   reference=?, af_threshold=?, use_umi=?,
+                   bed_file=?, bed_primary_file=?, bed_bait_file=?,
+                   updated_at=?
+               WHERE id=?""",
+            (
+                preset_name, snapshot_json,
+                resolved["reference"], resolved["af_threshold"], resolved["use_umi"],
+                resolved["bed_file"], resolved["bed_primary_file"], resolved["bed_bait_file"],
+                now, row["id"],
+            ),
+        )
+    return len(rows)
 
 
 def _validate_reference_bed_compatibility(reference, values):
@@ -1836,6 +1889,40 @@ def _original_fastq_size_info(order):
     }
 
 
+def _subsample_info_from_nf_log(order):
+    """Recover the launch decision for runs that stored no subsample_info.
+
+    Those runs passed --subsample true/false, but only an applied subsample
+    was written to the order. The QC screen then showed the decision as unknown.
+    """
+    sample = str(order.get("sample_name") or "").strip()
+    order_id = str(order.get("id") or "").strip()
+    if not sample or not order_id:
+        return {}
+    path = os.path.join(LOG_DIR, f"{sample}_{order_id}_nf.log")
+    try:
+        with open(path, errors="replace") as handle:
+            head = handle.read(65536)
+    except OSError:
+        return {}
+    flag = re.search(r"--subsample\s+(true|false)\b", head, re.IGNORECASE)
+    if not flag:
+        flag = re.search(r"Subsample\s*:\s*(true|false)\b", head, re.IGNORECASE)
+    if not flag:
+        return {}
+    info = {"enabled": flag.group(1).lower() == "true"}
+    threshold = re.search(r"--subsample_threshold_gb\s+([0-9]+(?:\.[0-9]+)?)", head)
+    if threshold:
+        info["threshold_gb"] = float(threshold.group(1))
+    target = re.search(r"--seqtk_sample_size\s+(\d+)", head)
+    if target:
+        info["target_reads"] = int(target.group(1))
+    seed = re.search(r"--seqtk_seed\s+(\d+)", head)
+    if seed:
+        info["seed"] = int(seed.group(1))
+    return info
+
+
 def _order_subsample_info(order):
     """Return stored Downsample provenance enriched with original FASTQ sizes."""
     raw = str(order.get("subsample_info") or "").strip()
@@ -1847,11 +1934,22 @@ def _order_subsample_info(order):
                 info = parsed
         except (TypeError, ValueError, json.JSONDecodeError):
             pass
+    if info.get("enabled") is None:
+        for key, value in _subsample_info_from_nf_log(order).items():
+            info.setdefault(key, value)
     if "enabled" not in info:
         info["enabled"] = None
     sizes = _original_fastq_size_info(order)
     for key, value in sizes.items():
         info.setdefault(key, value)
+    if info.get("enabled") is False and not info.get("reason"):
+        total = info.get("total_gb")
+        threshold = info.get("threshold_gb")
+        try:
+            below = total is not None and threshold is not None and float(total) < float(threshold)
+        except (TypeError, ValueError):
+            below = False
+        info["reason"] = "below_threshold" if below else "not_applied"
     return info
 
 
@@ -1955,9 +2053,31 @@ def _original_fastqc_stats(results_root):
     }
 
 
+def _wipe_force_outputs(db, order):
+    """Remove the previous container, work directory, and results for a from-scratch run."""
+    order_id = order["id"]
+    sample = order["sample_name"]
+    container_name = (order.get("container_name") or "").strip() or f"nxt_{sample}_{order_id[:14]}"
+    subprocess.run(["docker", "rm", "-f", container_name], capture_output=True, timeout=10)
+    _cleanup_nf_lock(order_id)
+    if order.get("nf_work_dir") and os.path.isdir(order["nf_work_dir"]):
+        shutil.rmtree(order["nf_work_dir"], ignore_errors=True)
+    order_res = _order_results_order_dir(order_id)
+    if order_res and os.path.isdir(order_res):
+        shutil.rmtree(order_res, ignore_errors=True)
+    legacy = _legacy_results_root(sample)
+    if legacy and os.path.isdir(legacy):
+        other = db.execute(
+            "SELECT id FROM orders WHERE sample_name=? AND id!=? LIMIT 1",
+            (sample, order_id),
+        ).fetchone()
+        if other is None:
+            shutil.rmtree(legacy, ignore_errors=True)
+
+
 def start_analysis(
     order, force=False, resume=True, started_by_user_id=None,
-    extra_nf_params=None, queue_if_busy=False,
+    extra_nf_params=None, queue_if_busy=False, launch_mode=None,
 ):
     """Start a Nextflow analysis via docker run roche_nxt_analysis."""
     db = get_db()
@@ -1968,32 +2088,50 @@ def start_analysis(
 
     max_cpus, max_mem, max_conc = get_resource_limits()
 
-    if not force:
-        with _analysis_slot_lock:
-            active_count = db.execute(
-                "SELECT COUNT(*) c FROM orders WHERE status IN ('starting', 'running')"
-            ).fetchone()["c"]
-            if active_count >= max_conc:
-                if queue_if_busy:
-                    db.execute(
-                        """UPDATE orders
-                           SET status='queued', error_message='', updated_at=?,
-                               analysis_by_user_id=?
-                           WHERE id=?""",
-                        (now, started_by_user_id or "", order_id),
-                    )
-                    db.commit()
-                    return None
-                raise RuntimeError(
-                    f"동시 실행 제한 초과: 현재 {active_count}개 실행 중 (최대 {max_conc}개). "
-                    f"서버 리소스: {max_cpus} CPU, {max_mem} GB 메모리"
-                )
+    def _abort_claimed(message):
+        db.execute(
+            """UPDATE orders
+               SET status='failed', error_message=?, updated_at=?
+               WHERE id=? AND status='starting'""",
+            (str(message)[:800], datetime.now().isoformat(), order_id),
+        )
+        db.commit()
+        raise RuntimeError(message)
+
+    # Force reruns occupy a slot too. The order being replaced is not counted,
+    # so restarting a running order does not queue behind itself.
+    with _analysis_slot_lock:
+        active_count = db.execute(
+            """SELECT COUNT(*) c FROM orders
+               WHERE status IN ('starting', 'running') AND id!=?""",
+            (order_id,),
+        ).fetchone()["c"]
+        if active_count >= max_conc:
             if queue_if_busy:
+                mode = launch_mode or (order.get("pending_launch") or "start")
                 db.execute(
-                    "UPDATE orders SET status='starting', error_message='', updated_at=? WHERE id=?",
-                    (now, order_id),
+                    """UPDATE orders
+                       SET status='queued', error_message='', pending_launch=?,
+                           updated_at=?, analysis_by_user_id=?
+                       WHERE id=?""",
+                    (mode, now, started_by_user_id or "", order_id),
                 )
                 db.commit()
+                return None
+            raise RuntimeError(
+                f"동시 실행 제한 초과: 현재 {active_count}개 실행 중 (최대 {max_conc}개). "
+                f"서버 리소스: {max_cpus} CPU, {max_mem} GB 메모리"
+            )
+        db.execute(
+            """UPDATE orders
+               SET status='starting', error_message='', pending_launch='', updated_at=?
+               WHERE id=?""",
+            (now, order_id),
+        )
+        db.commit()
+
+    if force:
+        _wipe_force_outputs(db, order)
 
     cpus_per_sample = max_cpus // max(1, max_conc)
     mem_per_sample = max_mem // max(1, max_conc)
@@ -2030,7 +2168,7 @@ def start_analysis(
                 continue
             fq_path = os.path.join(fastq_check_root, fq_name)
             if not os.path.isfile(fq_path):
-                raise RuntimeError(f"{label}를 찾을 수 없습니다: {fq_name}")
+                _abort_claimed(f"{label}를 찾을 수 없습니다: {fq_name}")
 
     if panel_type != "rna":
         for key, label in (
@@ -2043,7 +2181,7 @@ def start_analysis(
                 continue
             bed_path = os.path.join(bed_check_root, rel)
             if not os.path.isfile(bed_path):
-                raise RuntimeError(
+                _abort_claimed(
                     f"{label}를 찾을 수 없습니다: {rel} "
                     f"(BED mount={bed_check_root})"
                 )
@@ -2142,6 +2280,9 @@ def start_analysis(
         subsample_info_dict.update({
             "enabled": do_subsample,
             "configured": enable_sub,
+            "reason": "applied" if do_subsample else (
+                "below_threshold" if enable_sub else "disabled"
+            ),
             "threshold_gb": sub_threshold_gb,
             "target_reads": int(bl_seqtk_size),
             "seed": int(bl_seqtk_seed),
@@ -2329,7 +2470,7 @@ def start_analysis(
 
     result = subprocess.run(docker_cmd, capture_output=True, text=True, timeout=30)
     if result.returncode != 0:
-        raise RuntimeError(result.stderr.strip() or "Docker run failed")
+        _abort_claimed(result.stderr.strip() or "Docker run failed")
 
     container_id = result.stdout.strip()[:12]
 
@@ -2362,13 +2503,15 @@ def dispatch_queued_analyses():
         if not row:
             break
         order = dict_from_row(row)
+        mode = (order.get("pending_launch") or "start")
         try:
             container_id = start_analysis(
                 order,
-                force=False,
-                resume=True,
+                force=(mode == "force"),
+                resume=(mode != "force"),
                 started_by_user_id=order.get("analysis_by_user_id") or "",
                 queue_if_busy=True,
+                launch_mode=mode,
             )
             if container_id is None:
                 break
@@ -3181,12 +3324,17 @@ def api_update_service_preset(preset_id):
             (name, int(is_default), json.dumps(config, ensure_ascii=False, sort_keys=True),
              now, preset_id),
         )
+        updated_orders = _propagate_preset_to_orders(db, preset_id, name, config, now)
         db.commit()
     except (ValueError, TypeError, json.JSONDecodeError, sqlite3.IntegrityError) as exc:
         db.rollback()
         return jsonify({"success": False, "error": str(exc)}), 400
     row = db.execute("SELECT * FROM service_presets WHERE id=?", (preset_id,)).fetchone()
-    return jsonify({"success": True, "preset": _preset_from_row(row)})
+    return jsonify({
+        "success": True,
+        "preset": _preset_from_row(row),
+        "updated_orders": updated_orders,
+    })
 
 
 @app.route("/api/service-presets/<preset_id>", methods=["DELETE"])
@@ -3210,6 +3358,60 @@ def api_delete_service_preset(preset_id):
     return jsonify({"success": True})
 
 
+def _enrich_order_artifacts(order):
+    """Attach result availability flags used by list and Case action controls."""
+    order = dict(order)
+    sample = order.get("sample_name", "")
+    order_id = order.get("id", "")
+    root = _order_results_root(order)
+    order["has_vcf"] = bool(
+        glob.glob(os.path.join(root, "**", f"{sample}*.vcf"), recursive=True)
+    ) if root else False
+    order["has_log"] = bool(
+        os.path.isfile(os.path.join(LOG_DIR, f"{sample}_{order_id}_nf.log"))
+        or glob.glob(os.path.join(LOG_DIR, f"{sample}_*_nf.log"))
+    )
+    qc_dir = os.path.join(root, "QC_report") if root else ""
+    order["has_qc"] = bool(qc_dir and os.path.isdir(qc_dir) and os.listdir(qc_dir))
+    order["has_expression"] = bool(
+        root and glob.glob(os.path.join(root, "expression_plots", f"{sample}_expression_summary.tsv"))
+    )
+    state = _qc_detail_state(order)
+    order["qc_detail_status"] = state["status"]
+    order["qc_detail_progress"] = state["progress"]
+    order["qc_detail_message"] = state["message"]
+    return order
+
+
+def _qc_detail_dir(order):
+    root = _order_results_root(order)
+    if not root:
+        return None
+    return os.path.join(root, "qc_detail")
+
+
+def _qc_detail_state(order):
+    directory = _qc_detail_dir(order)
+    path = os.path.join(directory, "status.json") if directory else ""
+    if not path or not os.path.isfile(path):
+        return {"status": "", "progress": 0, "message": ""}
+    try:
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, json.JSONDecodeError):
+        return {"status": "", "progress": 0, "message": ""}
+    return {
+        "status": str(data.get("status") or ""),
+        "progress": int(data.get("progress") or 0),
+        "message": str(data.get("message") or ""),
+    }
+
+
+def _qc_detail_container(order_id):
+    safe = re.sub(r"[^A-Za-z0-9_.-]", "", str(order_id))[:24]
+    return f"qcd_{safe}"
+
+
 def _case_orders(db, case_id):
     rows = db.execute(
         """SELECT * FROM orders WHERE case_id=?
@@ -3219,7 +3421,7 @@ def _case_orders(db, case_id):
                COALESCE(followup_sequence, 0), collected_at, created_at""",
         (case_id,),
     ).fetchall()
-    return [dict_from_row(row) for row in rows]
+    return [_enrich_order_artifacts(dict_from_row(row)) for row in rows]
 
 
 def _case_readiness(case, orders):
@@ -3577,23 +3779,7 @@ def api_orders():
 
     result = []
     for r in rows:
-        o = dict_from_row(r)
-        sample = o.get("sample_name", "")
-        oid = o.get("id", "")
-        root = _order_results_root(o)
-        o["has_vcf"] = bool(
-            glob.glob(os.path.join(root, "**", f"{sample}*.vcf"), recursive=True)
-        ) if root else False
-        o["has_log"] = bool(
-            os.path.isfile(os.path.join(LOG_DIR, f"{sample}_{oid}_nf.log"))
-            or glob.glob(os.path.join(LOG_DIR, f"{sample}_*_nf.log"))
-        )
-        qc_dir = os.path.join(root, "QC_report") if root else ""
-        o["has_qc"] = bool(qc_dir and os.path.isdir(qc_dir) and os.listdir(qc_dir))
-        o["has_expression"] = bool(
-            root and glob.glob(os.path.join(root, "expression_plots", f"{sample}_expression_summary.tsv"))
-        )
-        result.append(o)
+        result.append(_enrich_order_artifacts(dict_from_row(r)))
     return jsonify(result)
 
 
@@ -3763,6 +3949,7 @@ def api_start_order(order_id):
             resume=True,
             started_by_user_id=session.get("user_id") or "",
             queue_if_busy=True,
+            launch_mode="start",
         )
         if cid is None:
             return jsonify({
@@ -3808,14 +3995,22 @@ def api_rerun_order(order_id):
     if not row:
         return jsonify({"success": False, "error": "Order not found"}), 404
     order = dict_from_row(row)
-    container_name = (order.get("container_name") or "").strip() or f"nxt_{order['sample_name']}_{order_id[:14]}"
-    subprocess.run(["docker", "rm", "-f", container_name], capture_output=True, timeout=10)
-    _cleanup_nf_lock(order_id)
     try:
         cid = start_analysis(
-            order, force=False, resume=True, started_by_user_id=session.get("user_id") or "",
+            order,
+            force=False,
+            resume=True,
+            started_by_user_id=session.get("user_id") or "",
+            queue_if_busy=True,
+            launch_mode="resume",
         )
-        return jsonify({"success": True, "container_id": cid})
+        if cid is None:
+            return jsonify({
+                "success": True,
+                "queued": True,
+                "message": "실행 슬롯이 모두 사용 중이어서 대기열에 등록했습니다.",
+            })
+        return jsonify({"success": True, "queued": False, "container_id": cid})
     except Exception as e:
         return jsonify({"success": False, "error": str(e)})
 
@@ -3833,28 +4028,22 @@ def api_force_order(order_id):
             "success": False,
             "error": "완료 오더 work 재사용(Longitudinal) 모드에서는 강제 재실행을 사용할 수 없습니다. 재실행(Rerun)으로 이어서 실행하세요.",
         }), 400
-    container_name = (order.get("container_name") or "").strip() or f"nxt_{order['sample_name']}_{order_id[:14]}"
-    subprocess.run(["docker", "rm", "-f", container_name], capture_output=True, timeout=10)
-    _cleanup_nf_lock(order_id)
-    if order.get("nf_work_dir") and os.path.isdir(order["nf_work_dir"]):
-        shutil.rmtree(order["nf_work_dir"], ignore_errors=True)
-    order_res = _order_results_order_dir(order_id)
-    if order_res and os.path.isdir(order_res):
-        shutil.rmtree(order_res, ignore_errors=True)
-    # Legacy shared results/<sample>/ — only wipe if no other order uses this sample
-    legacy = _legacy_results_root(order["sample_name"])
-    if legacy and os.path.isdir(legacy):
-        other = db.execute(
-            "SELECT id FROM orders WHERE sample_name=? AND id!=? LIMIT 1",
-            (order["sample_name"], order_id),
-        ).fetchone()
-        if other is None:
-            shutil.rmtree(legacy, ignore_errors=True)
     try:
         cid = start_analysis(
-            order, force=True, resume=False, started_by_user_id=session.get("user_id") or "",
+            order,
+            force=True,
+            resume=False,
+            started_by_user_id=session.get("user_id") or "",
+            queue_if_busy=True,
+            launch_mode="force",
         )
-        return jsonify({"success": True, "container_id": cid})
+        if cid is None:
+            return jsonify({
+                "success": True,
+                "queued": True,
+                "message": "실행 슬롯이 모두 사용 중이어서 대기열에 등록했습니다. 자리가 나면 처음부터 실행합니다.",
+            })
+        return jsonify({"success": True, "queued": False, "container_id": cid})
     except Exception as e:
         return jsonify({"success": False, "error": str(e)})
 
@@ -3907,7 +4096,12 @@ def api_rerun_qc(order_id):
             started_by_user_id=session.get("user_id") or "",
             extra_nf_params=extra_nf,
         )
-        return jsonify({"success": True, "container_id": cid, "bam": deduped_bam})
+        return jsonify({
+            "success": True,
+            "container_id": cid,
+            "bam": deduped_bam,
+            "aligned_bam_present": bool(aligned_candidates),
+        })
     except Exception as e:
         return jsonify({"success": False, "error": str(e)})
 
@@ -4391,6 +4585,202 @@ def api_download(sample_name, file_type):
         return jsonify({"error": str(e)}), 500
 
 
+def _qc_detail_payload(order):
+    directory = _qc_detail_dir(order)
+    state = _qc_detail_state(order)
+    report = None
+    log_text = ""
+    if directory:
+        report_path = os.path.join(directory, "dbg_qc.json")
+        log_path = os.path.join(directory, "qc_detail.log")
+        if state["status"] == "completed" and os.path.isfile(report_path):
+            try:
+                with open(report_path, encoding="utf-8") as handle:
+                    report = json.load(handle)
+            except (OSError, json.JSONDecodeError):
+                report = None
+        if os.path.isfile(log_path):
+            with open(log_path, encoding="utf-8", errors="replace") as handle:
+                lines = handle.readlines()
+            log_text = "".join(lines[-80:])
+    return {
+        "success": True,
+        "status": state["status"],
+        "progress": state["progress"],
+        "message": state["message"],
+        "log": log_text,
+        "report": report,
+    }
+
+
+@app.route("/api/orders/<order_id>/qc_detail")
+def api_qc_detail(order_id):
+    db = get_db()
+    row = db.execute("SELECT * FROM orders WHERE id=?", (order_id,)).fetchone()
+    if not row:
+        return jsonify({"success": False, "error": "Order not found"}), 404
+    return jsonify(_qc_detail_payload(dict_from_row(row)))
+
+
+@app.route("/api/orders/<order_id>/qc_detail/start", methods=["POST"])
+def api_qc_detail_start(order_id):
+    db = get_db()
+    row = db.execute("SELECT * FROM orders WHERE id=?", (order_id,)).fetchone()
+    if not row:
+        return jsonify({"success": False, "error": "Order not found"}), 404
+    order = dict_from_row(row)
+    if (order.get("panel_type") or "exome") == "rna":
+        return jsonify({"success": False, "error": "RNA 오더는 QC Detail을 지원하지 않습니다."}), 400
+    root = _order_results_root(order)
+    if not root or not os.path.isdir(root):
+        return jsonify({"success": False, "error": "분석 결과 폴더가 없습니다."}), 400
+    name = _qc_detail_container(order_id)
+    running = subprocess.run(
+        ["docker", "inspect", "-f", "{{.State.Running}}", name],
+        capture_output=True, text=True, timeout=15,
+    )
+    if running.stdout.strip() == "true":
+        return jsonify({"success": True, "already_running": True, "message": "QC Detail이 이미 실행 중입니다."})
+    try:
+        snapshot = json.loads(order.get("preset_snapshot") or "{}")
+        if not isinstance(snapshot, dict):
+            snapshot = {}
+    except (TypeError, json.JSONDecodeError):
+        snapshot = {}
+    try:
+        subsample = json.loads(order.get("subsample_info") or "{}")
+        if not isinstance(subsample, dict):
+            subsample = {}
+    except (TypeError, json.JSONDecodeError):
+        subsample = {}
+    ref = order.get("reference") or "hg38"
+    fasta = _GENOME_FASTA.get(ref)
+    if not fasta or not os.path.isfile(fasta):
+        return jsonify({"success": False, "error": f"Reference FASTA를 찾을 수 없습니다: {ref}"}), 400
+    genome = "/work_nxt_data/" + os.path.relpath(fasta, DATA_DIR)
+    r1 = str(order.get("r1_fastq") or "").strip()
+    r2 = str(order.get("r2_fastq") or "").strip()
+    if not r1 or not r2:
+        return jsonify({"success": False, "error": "FASTQ 경로가 없습니다."}), 400
+    use_umi = str(order.get("use_umi") or "").strip().upper()
+    if use_umi in ("Y", "N"):
+        umi_on = use_umi == "Y"
+    else:
+        umi_on = bool(snapshot.get("use_umi", True))
+    structure = str(snapshot.get("umi_read_structure") or "3M3S+T 3M3S+T")
+    cpus, _, _ = get_resource_limits()
+    directory = os.path.join(root, "qc_detail")
+    os.makedirs(directory, exist_ok=True)
+    rel_out = os.path.relpath(directory, BASE_DIR)
+    job = {
+        "out_dir": "/work_nxt/" + rel_out.replace(os.sep, "/"),
+        "r1": "/work_nxt_fastq_source/" + r1.lstrip("/"),
+        "r2": "/work_nxt_fastq_source/" + r2.lstrip("/"),
+        "genome": genome,
+        "bed": ("/work_nxt_bed/" + order["bed_file"]) if order.get("bed_file") else "",
+        "threads": max(2, min(16, (cpus or 4) // 2)),
+        "subsample": bool(subsample.get("enabled")),
+        "seqtk_seed": subsample.get("seed") or snapshot.get("seqtk_seed") or "12345",
+        "seqtk_sample_size": subsample.get("target_reads") or snapshot.get("seqtk_sample_size") or "40000000",
+        "umi_trim": _import_qc_detail_trim(structure) if umi_on else 0,
+        "fastp_options": snapshot.get("fastp_options") or "-g -W 5 -q 20 -u 40 -x -3 -l 75 -c",
+        "stored_fastp": "/work_nxt/" + os.path.relpath(
+            os.path.join(root, "trimming", "fastp.json"), BASE_DIR
+        ).replace(os.sep, "/"),
+    }
+    with open(os.path.join(directory, "job.json"), "w", encoding="utf-8") as handle:
+        json.dump(job, handle, ensure_ascii=False, indent=2)
+    with open(os.path.join(directory, "status.json"), "w", encoding="utf-8") as handle:
+        json.dump({"status": "running", "progress": 0, "message": "QC Detail 시작"}, handle)
+    host_root = HOST_DIR
+    fastq_host_dir = FASTQ_HOST_DIR or os.path.join(host_root, "fastq")
+    data_host_dir = os.environ.get("DATA_HOST_DIR", "") or os.path.join(host_root, "data")
+    bed_host_dir = BED_HOST_DIR or os.path.join(data_host_dir, "bed")
+    uid = subprocess.run(["id", "-u"], capture_output=True, text=True).stdout.strip() or "0"
+    gid = subprocess.run(["id", "-g"], capture_output=True, text=True).stdout.strip() or "0"
+    subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=20)
+    started = subprocess.run(
+        ["docker", "run", "-d", "--name", name, "--user", f"{uid}:{gid}",
+         "-v", f"{host_root}:/work_nxt",
+         "-v", f"{fastq_host_dir}:/work_nxt_fastq_source:ro",
+         "-v", f"{data_host_dir}:/work_nxt_data:ro",
+         "-v", f"{bed_host_dir}:/work_nxt_bed:ro",
+         ANALYSIS_IMAGE, "python3", "/work_nxt/bin/qc_detail.py",
+         job["out_dir"] + "/job.json"],
+        capture_output=True, text=True, timeout=60,
+    )
+    if started.returncode != 0:
+        detail = (started.stderr or started.stdout or "").strip()
+        with open(os.path.join(directory, "status.json"), "w", encoding="utf-8") as handle:
+            json.dump({"status": "failed", "progress": 0, "message": detail[:400]}, handle)
+        return jsonify({"success": False, "error": detail or "QC Detail 컨테이너를 시작하지 못했습니다."}), 500
+    return jsonify({"success": True, "message": "QC Detail 계산을 시작했습니다."})
+
+
+def _import_qc_detail_trim(structure):
+    import sys
+    sys_path = os.path.join(BASE_DIR, "bin")
+    if sys_path not in sys.path:
+        sys.path.insert(0, sys_path)
+    import qc_detail
+    return qc_detail.parse_umi_trim(structure)
+
+
+@app.route("/api/orders/<order_id>/qc_detail/stop", methods=["POST"])
+def api_qc_detail_stop(order_id):
+    db = get_db()
+    row = db.execute("SELECT * FROM orders WHERE id=?", (order_id,)).fetchone()
+    if not row:
+        return jsonify({"success": False, "error": "Order not found"}), 404
+    order = dict_from_row(row)
+    name = _qc_detail_container(order_id)
+    subprocess.run(["docker", "kill", name], capture_output=True, timeout=20)
+    directory = _qc_detail_dir(order)
+    if directory:
+        os.makedirs(directory, exist_ok=True)
+        with open(os.path.join(directory, "status.json"), "w", encoding="utf-8") as handle:
+            json.dump({"status": "cancelled", "progress": 0, "message": "QC Detail 중지"}, handle)
+    return jsonify({"success": True})
+
+
+def _qc_source_manifest(qc_dir, sample):
+    """Read which BAM this QC run actually measured.
+
+    mode final_bam_only means the first-pass BAM was missing, so the aligned
+    metric files were left as they were.
+    """
+    path = os.path.join(qc_dir or "", f"{sample}_qc_source.json")
+    if not qc_dir or not os.path.isfile(path):
+        return {}
+    try:
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+        return data if isinstance(data, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def _ontarget_summary_counts(result, qc_source):
+    """Headline on-target counts and the read total they must be divided by.
+
+    After a final-BAM-only refresh the aligned CountReads still belong to the
+    previous BED. The headline uses the recomputed final-BAM counts instead.
+    """
+    if (qc_source or {}).get("mode") == "final_bam_only":
+        capture = result.get("ontarget_umi_deduped_capture")
+        if capture is None:
+            capture = result.get("ontarget_umi_deduped")
+        primary = result.get("ontarget_umi_deduped_primary")
+        total = (result.get("alignment_umi_deduped") or {}).get("total_reads") or 0
+        return capture, primary, total, "umi_deduped"
+    capture = result.get("ontarget_aligned_capture")
+    if capture is None:
+        capture = result.get("ontarget_aligned")
+    primary = result.get("ontarget_aligned_primary")
+    total = (result.get("alignment_aligned") or {}).get("total_reads") or 0
+    return capture, primary, total, "aligned"
+
+
 @app.route("/api/orders/<order_id>/qc_data")
 def api_qc_data(order_id):
     """Collect all QC metrics for the given order."""
@@ -4769,6 +5159,8 @@ def api_qc_data(order_id):
     # Check which QC files exist
     result["has_qc"] = os.path.isdir(qc_dir) and bool(os.listdir(qc_dir))
     result["panel_type"] = order.get("panel_type", "exome")
+    qc_source = _qc_source_manifest(qc_dir, sample)
+    result["qc_source"] = qc_source
 
     # ── Computed QC summary (6 key metrics) ──────────────────────────────────
     try:
@@ -4776,14 +5168,14 @@ def api_qc_data(order_id):
         al_s   = result.get("alignment_aligned", {})
         dup_s  = result.get("duplicates", {})
         hs_s   = result.get("hs_metrics_umi_deduped") or result.get("hs_metrics_aligned") or {}
-        # On-target reads: prefer aligned BAM (before dedup), use capture BED as primary metric
-        ot_capture = result.get("ontarget_aligned_capture") or result.get("ontarget_aligned")
-        ot_primary = result.get("ontarget_aligned_primary")
+        ot_capture, ot_primary, ontarget_total, ontarget_source = _ontarget_summary_counts(
+            result, qc_source
+        )
 
         before_bases = float(fp_s.get("before_total_bases") or 0)
         before_reads = float(fp_s.get("before_total_reads") or 0)
         pf_aligned   = float(al_s.get("pf_reads_aligned") or 0)
-        total_reads  = float(al_s.get("total_reads") or 0)
+        total_reads  = float(ontarget_total or 0)
         dup_pct      = float(dup_s.get("percent_duplication") or 0)
         mean_cov     = float(hs_s.get("mean_target_coverage") or 0)
         pct_100x     = float(hs_s.get("pct_target_bases_100x") or 0)
@@ -4797,10 +5189,12 @@ def api_qc_data(order_id):
             summary["mapped_pct"] = round(pf_aligned / before_reads * 100, 2)
         if ot_capture is not None and total_reads > 0:
             # Capture BED-based on-target reads %
-            summary["ontarget_pct"] = round(ot_capture / total_reads * 100, 2)
+            summary["ontarget_pct"] = round(float(ot_capture) / total_reads * 100, 2)
+            summary["ontarget_source"] = ontarget_source
         if ot_primary is not None and total_reads > 0:
             # Primary BED-based on-target reads %
-            summary["ontarget_primary_pct"] = round(ot_primary / total_reads * 100, 2)
+            summary["ontarget_primary_pct"] = round(float(ot_primary) / total_reads * 100, 2)
+            summary["ontarget_source"] = ontarget_source
         if pct_selected > 0:
             # PCT_SELECTED_BASES: bases within capture ±250bp / usable bases
             summary["selected_bases_pct"] = round(pct_selected * 100, 2)
@@ -4877,6 +5271,8 @@ def api_qc_report_txt(order_id):
         if "selected_bases_pct"  in qs: row_kv("On-Target % (Capture ±250bp)",         f"{qs['selected_bases_pct']:.2f}%")
         if "ontarget_pct"        in qs: row_kv("On-Target Reads (%, Capture)",          f"{qs['ontarget_pct']:.2f}%")
         if "ontarget_primary_pct" in qs: row_kv("On-Target Reads (%, Primary)",        f"{qs['ontarget_primary_pct']:.2f}%")
+        if qs.get("ontarget_source") == "umi_deduped":
+            row_kv("On-target source", "final BAM (first-pass metrics kept)")
         if "ontarget_coverage_x" in qs: row_kv("On-Target Coverage (x)",               f"{qs['ontarget_coverage_x']:.1f}x")
         if "uniformity_100x"     in qs: row_kv("Coverage Uniformity (>=100x, %)",      f"{qs['uniformity_100x']:.2f}%")
         if "duplicated_pct"      in qs: row_kv("Duplication (%)",                       f"{qs['duplicated_pct']:.2f}%")
@@ -4886,15 +5282,24 @@ def api_qc_report_txt(order_id):
     if sub:
         h("Downsampling / Original FASTQ")
         status = sub.get("enabled")
-        row_kv(
-            "Downsampling",
-            "Applied" if status is True else (
-                "Not applied" if status is False else "Unknown (legacy metadata)"
-            ),
-        )
+        if status is True:
+            downsample_label = "Applied"
+        elif status is False:
+            downsample_label = "Not applied"
+        else:
+            downsample_label = "Not recorded"
+        row_kv("Downsampling", downsample_label)
         row_kv("Original R1 size (GB)", sub.get("r1_gb", ""))
         row_kv("Original R2 size (GB)", sub.get("r2_gb", ""))
         row_kv("Original total size (GB)", sub.get("total_gb", ""))
+        if status is False:
+            row_kv("Threshold (GB)", sub.get("threshold_gb", ""))
+            if sub.get("reason") == "below_threshold":
+                row_kv("Reason", "Original FASTQ is below the threshold")
+            elif sub.get("reason") == "disabled":
+                row_kv("Reason", "Downsampling is turned off")
+            else:
+                row_kv("Reason", "Original FASTQ was used")
         if status is True:
             row_kv("Threshold (GB)", sub.get("threshold_gb", ""))
             row_kv("Target reads", sub.get("target_reads", ""))
@@ -4943,7 +5348,24 @@ def api_qc_report_txt(order_id):
             h(title)
             row_kv("Total reads", al.get("total_reads",""))
             row_kv("PF reads aligned", al.get("pf_reads_aligned",""))
-            row_kv("% PF reads aligned", f"{float(al.get('pct_pf_reads_aligned',0))*100:.2f}%")
+            total_n = float(al.get("total_reads") or 0)
+            aligned_n = float(al.get("pf_reads_aligned") or 0)
+            if label == "umi_deduped":
+                unmapped_pct = (total_n - aligned_n) / total_n * 100 if total_n > 0 else None
+                row_kv(
+                    "Unmapped consensus rate",
+                    f"{unmapped_pct:.4f}%" if unmapped_pct is not None else "",
+                )
+            else:
+                mapped = (d.get("qc_summary") or {}).get("mapped_pct")
+                if mapped is None:
+                    before_n = float((d.get("fastp") or {}).get("before_total_reads") or 0)
+                    if before_n > 0 and aligned_n > 0:
+                        mapped = round(aligned_n / before_n * 100, 2)
+                row_kv(
+                    "Alignment rate (vs FASTQ)",
+                    f"{float(mapped):.2f}%" if mapped is not None else "",
+                )
             row_kv("Mismatch rate", al.get("pf_mismatch_rate",""))
             row_kv("% chimeras", al.get("pct_chimeras",""))
             row_kv("% adapter", al.get("pct_adapter",""))
@@ -5882,10 +6304,10 @@ def api_save_settings():
         data["default_reference"] = data["default_reference"] if data["default_reference"] in ("hg38", "hg19") else "hg38"
         default_reference = data["default_reference"]
         default_presets = db.execute(
-            "SELECT id,service_id,config_json FROM service_presets WHERE is_default=1"
+            "SELECT id,name,service_id,config_json FROM service_presets WHERE is_default=1"
         ).fetchall()
-        preset_updates = []
         try:
+            prepared = []
             for preset in default_presets:
                 config = _normalize_preset_config(json.loads(preset["config_json"] or "{}"))
                 _validate_reference_bed_compatibility(
@@ -5897,20 +6319,20 @@ def api_save_settings():
                     ),
                 )
                 config["reference"] = default_reference
-                preset_updates.append((
-                    json.dumps(config, ensure_ascii=False, sort_keys=True),
-                    datetime.now().isoformat(),
-                    preset["id"],
-                ))
+                prepared.append((preset, config))
+            now = datetime.now().isoformat()
+            for preset, config in prepared:
+                db.execute(
+                    "UPDATE service_presets SET config_json=?,updated_at=? WHERE id=?",
+                    (json.dumps(config, ensure_ascii=False, sort_keys=True), now, preset["id"]),
+                )
+                _propagate_preset_to_orders(db, preset["id"], preset["name"], config, now)
         except (ValueError, TypeError, json.JSONDecodeError) as exc:
+            db.rollback()
             return jsonify({
                 "success": False,
                 "error": f"기본 Preset Reference를 변경할 수 없습니다: {exc}",
             }), 400
-        db.executemany(
-            "UPDATE service_presets SET config_json=?,updated_at=? WHERE id=?",
-            preset_updates,
-        )
 
     for k, v in data.items():
         db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (k, str(v)))

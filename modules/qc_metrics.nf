@@ -130,3 +130,28 @@ process COUNT_READS {
     > ${sample_id}_ontarget_reads_${bam_label}_${bed_region}.txt
     """
 }
+
+/*
+ * Records whether this QC run had the first-pass BAM.
+ * final_bam_only: aligned metrics were not rewritten.
+ * full: both BAMs were measured in this run.
+ */
+process WRITE_QC_SOURCE_MANIFEST {
+    tag "$sample_id"
+    label 'process_low'
+    publishDir { "${params.outdir}/${sample_id}/QC_report" }, mode: params.publish_dir_mode, overwrite: true
+
+    input:
+    val sample_id
+    val mode
+
+    output:
+    path "${sample_id}_qc_source.json"
+
+    script:
+    def aligned_present = mode == 'full' ? 'true' : 'false'
+    """
+    printf '%s\\n' '{"mode":"${mode}","aligned_bam_present":${aligned_present}}' \\
+        > ${sample_id}_qc_source.json
+    """
+}

@@ -20,7 +20,8 @@ include { FASTQC                  } from './modules/fastqc'
 include { UMI_PREPROCESSING       } from './workflows/umi_preprocessing'
 include { STANDARD_PREPROCESSING  } from './workflows/standard_preprocessing'
 include { VARIANT_CALLING         } from './workflows/variant_calling'
-include { QC_REPORT          } from './workflows/qc_report'
+include { QC_REPORT               } from './workflows/qc_report'
+include { QC_REPORT_FINAL_ONLY    } from './workflows/qc_report'
 include { SELECT_REPORT      } from './workflows/select_report'
 include { LONGITUDINAL       } from './workflows/longitudinal_wf'
 include { UMI_QC             } from './modules/umi_qc'
@@ -135,24 +136,15 @@ workflow {
             .first()
 
         def deduped_bam_path = file(params.qc_deduped_bam)
-        def deduped_bai_path = resolveBai(deduped_bam_path, params.qc_deduped_bai)
-
-        // Prefer a real first-pass aligned BAM; fall back to the deduped BAM.
-        def aligned_bam_path = params.qc_aligned_bam ? file(params.qc_aligned_bam) : deduped_bam_path
-        def aligned_bai_path = resolveBai(aligned_bam_path, params.qc_aligned_bai)
-
-        aligned_bam_ch_qc = sample_id_ch.map { sid ->
-            tuple(sid, aligned_bam_path, aligned_bai_path)
-        }
-        deduped_bam_ch_qc = sample_id_ch.map { sid ->
-            tuple(sid, deduped_bam_path)
-        }
+        def has_aligned = params.qc_aligned_bam ? true : false
+        def aligned_note = has_aligned ? file(params.qc_aligned_bam) : '(missing — first-pass metrics kept)'
 
         log.info """
 ╔══════════════════════════════════════════════════════════════╗
 ║        Roche_nxt: QC-only Re-run Mode                       ║
 ╚══════════════════════════════════════════════════════════════╝
 
+  Aligned BAM  : ${aligned_note}
   Deduped BAM  : ${deduped_bam_path}
   Capture BED  : ${resolved_bed}
   Primary BED  : ${resolved_primary}
@@ -161,19 +153,47 @@ workflow {
 ──────────────────────────────────────────────────────────────
 """
 
-        QC_REPORT(
-            aligned_bam_ch_qc,
-            deduped_bam_ch_qc,
-            genome_fasta,
-            genome_dict,
-            genome_fai,
-            target_bed,
-            primary_bed,
-            bait_ilist,
-            blocklist,
-            bsgenome_ref,
-            params.reference
-        )
+        if (has_aligned) {
+            def aligned_bam_path = file(params.qc_aligned_bam)
+            def aligned_bai_path = resolveBai(aligned_bam_path, params.qc_aligned_bai)
+            aligned_bam_ch_qc = sample_id_ch.map { sid ->
+                tuple(sid, aligned_bam_path, aligned_bai_path)
+            }
+            deduped_bam_ch_qc = sample_id_ch.map { sid ->
+                tuple(sid, deduped_bam_path)
+            }
+            QC_REPORT(
+                aligned_bam_ch_qc,
+                deduped_bam_ch_qc,
+                genome_fasta,
+                genome_dict,
+                genome_fai,
+                target_bed,
+                primary_bed,
+                bait_ilist,
+                blocklist,
+                bsgenome_ref,
+                params.reference
+            )
+        } else {
+            // The first-pass BAM is not published and is gone after intermediate
+            // cleanup. Do not measure the final BAM under the aligned label.
+            log.info "First-pass BAM is missing. Keeping alignment, insert size, duplication, and aligned on-target/HsMetrics. Refreshing final-BAM on-target, HsMetrics, and mismatch rate."
+            deduped_bam_ch_qc = sample_id_ch.map { sid ->
+                tuple(sid, deduped_bam_path)
+            }
+            QC_REPORT_FINAL_ONLY(
+                deduped_bam_ch_qc,
+                genome_fasta,
+                genome_dict,
+                genome_fai,
+                target_bed,
+                primary_bed,
+                bait_ilist,
+                blocklist,
+                bsgenome_ref
+            )
+        }
 
         return
     }

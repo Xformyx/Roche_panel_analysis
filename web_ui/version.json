@@ -1,4 +1,4 @@
 {
-    "version": "2.0.0",
-    "comment": "서비스 DB 레지스트리, 서비스별 Preset, Lymphoma Longitudinal 환자 Case 및 Follow-up 이력"
+    "version": "2.1.0",
+    "comment": "QC 재실행 시 1차 BAM 지표 유지, 재실행의 동시 실행 제한, Preset 저장 시 오더 즉시 반영, QC Detail"
 }

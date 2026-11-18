@@ -174,6 +174,7 @@ tbody tr:hover{background:#F8FAFC}
 .case-detail-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:20px}.case-patient h2{font-size:1.2rem}.case-patient p{font-size:.78rem;color:var(--text-light);margin-top:5px}.case-progress-rail{display:grid;grid-template-columns:repeat(4,1fr);padding:18px 20px;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}.case-stage{text-align:center;position:relative;font-size:.74rem;color:var(--text-muted)}.case-stage:before{content:'';position:absolute;top:13px;left:-50%;width:100%;height:2px;background:var(--border)}.case-stage:first-child:before{display:none}.case-stage-dot{width:28px;height:28px;border-radius:50%;margin:0 auto 7px;background:var(--border);display:flex;align-items:center;justify-content:center;font-weight:700}.case-stage.done .case-stage-dot{background:var(--green);color:#fff}.case-stage.active .case-stage-dot{background:var(--primary);color:#fff}.case-stage.active{color:var(--primary);font-weight:700}
 .reference-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:20px}.reference-card{border:1px solid var(--border);border-radius:9px;padding:14px;cursor:pointer;transition:border-color .15s,box-shadow .15s}.reference-card:hover,.reference-card.log-open{border-color:#93C5FD;box-shadow:0 0 0 2px rgba(37,99,235,.08)}.reference-card h3{font-size:.88rem;margin-bottom:9px}.reference-meta{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;font-size:.76rem}.reference-meta dt{color:var(--text-muted)}.reference-meta dd{font-weight:600}.case-log-hint{display:flex;align-items:center;gap:4px;margin-top:10px;color:var(--primary);font-size:.7rem;font-weight:650}.case-log-hint svg{width:13px;height:13px;transition:transform .15s}.reference-card.log-open .case-log-hint svg{transform:rotate(180deg)}.case-inline-log{margin:0 20px 20px;border-radius:9px;overflow:hidden;background:#111827;border:1px solid #1F2937}.case-inline-log-head{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;color:#E5E7EB;background:#1F2937;font-size:.78rem;font-weight:700}.case-inline-log-head button{background:transparent;color:#9CA3AF;font-size:.72rem}.case-inline-log-head button:hover{color:#fff}.case-inline-log-body{margin:0;padding:14px;min-height:110px;max-height:340px;overflow:auto;color:#D1D5DB;font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-word}.case-analysis-progress{margin-top:12px}.case-analysis-progress-label{display:flex;align-items:center;justify-content:space-between;font-size:.72rem;color:var(--primary);font-weight:700;margin-bottom:6px}.case-analysis-progress-track{height:7px;border-radius:99px;background:var(--blue-bg);overflow:hidden}.case-analysis-progress-bar{height:100%;width:38%;border-radius:99px;background:var(--primary);animation:case-progress-slide 1.4s ease-in-out infinite}@keyframes case-progress-slide{0%{transform:translateX(-110%)}100%{transform:translateX(300%)}}
 .followup-section{padding:0 20px 20px}.followup-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.followup-timeline{border-left:2px solid var(--border);margin-left:11px;padding-left:20px}.followup-item{position:relative;border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:10px}.followup-item:before{content:'';position:absolute;width:10px;height:10px;border-radius:50%;background:var(--primary);left:-26px;top:18px}.followup-title{display:flex;align-items:center;gap:8px;font-size:.84rem;font-weight:700}.followup-meta{font-size:.73rem;color:var(--text-muted);margin-top:5px}
+.case-order-meta{grid-template-columns:minmax(56px,auto) minmax(0,1fr) minmax(56px,auto) minmax(0,1fr);align-items:center}.case-order-meta dd{min-width:0;overflow-wrap:anywhere}.case-order-tools{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid var(--border)}.case-order-tool-group{display:flex;align-items:center;gap:7px;min-height:30px}.case-order-tool-label{font-size:.68rem;font-weight:700;color:var(--text-muted);white-space:nowrap}.case-order-tools .result-cell,.case-order-tools .actions-cell{display:flex;align-items:center;gap:2px;flex-wrap:wrap}.case-order-card.log-open .case-log-hint svg{transform:rotate(180deg)}.followup-item.case-order-card{cursor:pointer;transition:border-color .15s,box-shadow .15s}.followup-item.case-order-card:hover,.followup-item.case-order-card.log-open{border-color:#93C5FD;box-shadow:0 0 0 2px rgba(37,99,235,.08)}
 @media(max-width:760px){.analysis-choice-grid,.paired-samples,.reference-grid{grid-template-columns:1fr}.case-progress-rail{grid-template-columns:repeat(2,1fr);gap:14px}.case-stage:before{display:none}}
 @media(max-width:1050px){.service-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){.service-grid{grid-template-columns:1fr}.service-card{min-height:190px}}
@@ -2379,6 +2380,11 @@ tbody tr:hover{background:#F8FAFC}
         <span id="qcTitle">QC Report</span>
       </h2>
       <div style="display:flex;align-items:center;gap:8px">
+        <button type="button" id="qcDetailRunBtn" onclick="startQcDetail()"
+          style="display:none;align-items:center;gap:6px;padding:6px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg-secondary,transparent);color:var(--text);font-size:.8rem;font-weight:600;cursor:pointer"
+          title="1차 정렬을 다시 계산해 read가 어디서 빠졌는지 분해합니다">
+          QC Detail Run
+        </button>
         <button type="button" id="qcSummaryDlBtn" onclick="downloadQcSummary()"
           style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg-secondary,transparent);color:var(--teal);font-size:.8rem;font-weight:600;cursor:pointer"
           title="Key Metrics + KPI 카드 요약 다운로드">
@@ -2389,6 +2395,19 @@ tbody tr:hover{background:#F8FAFC}
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
+    </div>
+    <div id="qcDetailProgress" style="display:none;padding:10px 18px 12px;border-bottom:1px solid var(--border)">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.78rem;margin-bottom:6px">
+        <span id="qcDetailMessage">QC Detail 준비</span>
+        <span style="display:flex;align-items:center;gap:8px">
+          <span id="qcDetailPct">0%</span>
+          <button type="button" id="qcDetailStopBtn" onclick="stopQcDetail()" style="display:none;border:0;background:transparent;color:var(--red,#b91c1c);font-weight:600;cursor:pointer">중지</button>
+        </span>
+      </div>
+      <div style="height:8px;border-radius:99px;background:rgba(148,163,184,.25);overflow:hidden">
+        <div id="qcDetailBar" style="height:100%;width:0;background:var(--teal,#0f766e)"></div>
+      </div>
+      <pre id="qcDetailLog" style="display:none;max-height:150px;overflow:auto;margin:8px 0 0;font-size:.72rem;line-height:1.45;white-space:pre-wrap"></pre>
     </div>
     <div class="qc-summary" id="qcSummary"></div>
     <div class="qc-tabs" id="qcTabs"></div>
@@ -2649,13 +2668,19 @@ function formatSize(bytes) {
   return val.toFixed(i > 0 ? 1 : 0) + ' ' + units[i];
 }
 
-function statusBadge(status) {
+function statusBadge(status, order) {
   var labels = {
     not_registered: '미등록',
     registered: '등록', running: '실행 중', queued: '대기', completed: '완료',
     failed: '실패', cancelled: '취소', cancelling: '취소 중...', starting: '시작 중...'
   };
-  return '<span class="badge badge-' + status + '">' + (labels[status] || status) + '</span>';
+  var html = '<span class="badge badge-' + status + '">' + (labels[status] || status) + '</span>';
+  if (order && order.qc_detail_status === 'running') {
+    html += ' <span class="badge badge-running">QC Detail 진행중 ' + (order.qc_detail_progress || 0) + '%</span>';
+  } else if (order && order.qc_detail_status === 'failed') {
+    html += ' <span class="badge badge-failed">QC Detail 실패</span>';
+  }
+  return html;
 }
 
 function escapeHtml(text) {
@@ -3625,7 +3650,7 @@ function loadLegacyLongitudinalOrders() {
     body.innerHTML = orders.map(function(o) {
       return '<tr><td>' + escapeHtml(o.order_name || '-') + '</td><td>' + escapeHtml(o.patient_name || '-') + '</td>'
         + '<td>' + escapeHtml(o.sample_name || '-') + '</td><td>' + escapeHtml(o.chart_number || '-') + '</td>'
-        + '<td>' + statusBadge(o.status) + '</td><td>' + formatDateShort(o.created_at) + '</td></tr>';
+        + '<td>' + statusBadge(o.status, o) + '</td><td>' + formatDateShort(o.created_at) + '</td></tr>';
     }).join('');
   }).catch(function() {
     document.getElementById('legacyLongitudinalSection').style.display = 'none';
@@ -3656,21 +3681,57 @@ function refreshCaseDetail() {
   });
 }
 
-function _referenceCard(title, order) {
-  if (!order) return '<div class="reference-card"><h3>' + title + '</h3><p style="color:var(--text-muted);font-size:.78rem">등록되지 않았습니다.</p></div>';
-  var action = order.status === 'registered' || order.status === 'failed'
-    ? '<button class="btn btn-primary btn-sm" onclick="event.stopPropagation();startOrder(\'' + order.id + '\')">분석 실행</button>' : '';
+function _caseOrderProgress(order) {
   var inProgress = order.status === 'running' || order.status === 'queued' || order.status === 'starting';
-  var progress = inProgress
+  return inProgress
     ? '<div class="case-analysis-progress"><div class="case-analysis-progress-label"><span>'
       + (order.status === 'queued' ? '분석 대기 중' : (order.status === 'starting' ? '분석 시작 중' : '분석 진행 중'))
       + '</span><span>Nextflow</span></div><div class="case-analysis-progress-track"><div class="case-analysis-progress-bar"></div></div></div>'
     : '';
+}
+
+function _caseOrderMeta(order) {
+  var svc = getServiceById(order.service_id || 'lymphoma');
+  var serviceColor = escapeHtml((svc && svc.color) || '#0F9F8F');
+  var serviceLabel = escapeHtml(serviceName(svc) || order.service_id || 'Lymphoma');
+  var resultDate = (order.status === 'completed' || order.status === 'failed' || order.status === 'cancelled')
+    ? formatDateShort(order.completed_at || order.updated_at) : '-';
+  return '<dl class="reference-meta case-order-meta">'
+    + '<dt>오더</dt><dd>' + escapeHtml(order.order_name || '-') + '</dd>'
+    + '<dt>서비스</dt><dd><span class="service-context-badge" style="padding:2px 7px;background:' + serviceColor + '">' + serviceLabel + '</span></dd>'
+    + '<dt>환자</dt><dd>' + escapeHtml(order.patient_name || '-') + '</dd>'
+    + '<dt>샘플</dt><dd>' + escapeHtml(order.sample_name || '-') + '</dd>'
+    + '<dt>차트번호</dt><dd>' + escapeHtml(order.chart_number || '-') + '</dd>'
+    + '<dt>생성일</dt><dd>' + formatDateShort(order.created_at) + '</dd>'
+    + '<dt>결과일</dt><dd>' + resultDate + '</dd>'
+    + '</dl>';
+}
+
+function _caseOrderTools(order) {
+  return '<div class="case-order-tools" onclick="event.stopPropagation()">'
+    + '<div class="case-order-tool-group"><span class="case-order-tool-label">결과</span><div class="result-cell">'
+    + buildResultIcons(order) + '</div></div>'
+    + '<div class="case-order-tool-group"><span class="case-order-tool-label">작업</span><div class="case-order-action actions-cell">'
+    + buildActionButtons(order) + '</div></div></div>';
+}
+
+function _caseOrderLogHint() {
+  return '<div class="case-log-hint">파이프라인 실행 로그 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></div>';
+}
+
+function _referenceCard(title, order) {
+  if (!order) return '<div class="reference-card"><h3>' + title + '</h3><p style="color:var(--text-muted);font-size:.78rem">등록되지 않았습니다.</p></div>';
   var logOpen = selectedCaseLogOrderId === order.id;
-  return '<div class="reference-card' + (logOpen ? ' log-open' : '') + '" data-order-id="' + escapeHtml(order.id) + '" onclick="toggleCaseLog(\'' + escapeHtml(order.id) + '\')"><div style="display:flex;justify-content:space-between;align-items:center"><h3>' + title + '</h3><span class="case-order-status">' + statusBadge(order.status) + '</span></div>'
-    + '<dl class="reference-meta"><dt>샘플</dt><dd>' + escapeHtml(order.sample_name || '-') + '</dd><dt>오더</dt><dd>' + escapeHtml(order.order_name || '-') + '</dd><dt>완료일</dt><dd>' + formatDateShort(order.completed_at || order.updated_at) + '</dd></dl>'
-    + '<div class="case-order-action" style="margin-top:10px">' + action + '</div>' + progress
-    + '<div class="case-log-hint">파이프라인 실행 로그 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></div></div>';
+  return '<div class="reference-card case-order-card' + (logOpen ? ' log-open' : '') + '" data-order-id="' + escapeHtml(order.id) + '" onclick="toggleCaseLog(\'' + escapeHtml(order.id) + '\')"><div style="display:flex;justify-content:space-between;align-items:center"><h3>' + title + '</h3><span class="case-order-status">' + statusBadge(order.status, order) + '</span></div>'
+    + _caseOrderMeta(order) + _caseOrderTools(order) + _caseOrderProgress(order) + _caseOrderLogHint() + '</div>';
+}
+
+function _followupCard(order) {
+  var logOpen = selectedCaseLogOrderId === order.id;
+  return '<div class="followup-item case-order-card' + (logOpen ? ' log-open' : '') + '" data-order-id="' + escapeHtml(order.id) + '" onclick="toggleCaseLog(\'' + escapeHtml(order.id) + '\')">'
+    + '<div class="followup-title"><span>Follow-up #' + (order.followup_sequence || '?') + '</span><span class="case-order-status">' + statusBadge(order.status, order) + '</span></div>'
+    + '<div class="followup-meta">채혈일 ' + escapeHtml(order.collected_at || '-') + '</div>'
+    + _caseOrderMeta(order) + _caseOrderTools(order) + _caseOrderProgress(order) + _caseOrderLogHint() + '</div>';
 }
 
 function renderCaseDetail(data) {
@@ -3689,10 +3750,8 @@ function renderCaseDetail(data) {
   var readinessView = caseReadinessPresentation(
     baseline && baseline.status, germline && germline.status
   );
-  var followHtml = followups.length ? followups.map(function(f) {
-    return '<div class="followup-item" style="cursor:pointer" onclick="toggleCaseLog(\'' + escapeHtml(f.id) + '\')"><div class="followup-title"><span>FU-' + (f.followup_sequence || '?') + '</span>' + statusBadge(f.status)
-      + '</div><div class="followup-meta">' + escapeHtml(f.sample_name || '-') + ' · 채혈일 ' + escapeHtml(f.collected_at || '-') + ' · 등록 ' + formatDateShort(f.created_at) + '</div><div class="case-log-hint">파이프라인 실행 로그</div></div>';
-  }).join('') : '<div style="color:var(--text-muted);font-size:.78rem;padding:8px 0">아직 등록된 Follow-up이 없습니다.</div>';
+  var followHtml = followups.length ? followups.map(_followupCard).join('')
+    : '<div style="color:var(--text-muted);font-size:.78rem;padding:8px 0">아직 등록된 Follow-up이 없습니다.</div>';
   var initialAnalysisComplete = !!baseline && !!germline
     && baseline.status === 'completed' && germline.status === 'completed';
   var followupAddButton = !initialAnalysisComplete
@@ -4044,7 +4103,7 @@ function renderOrderTable() {
       + '<td>' + escapeHtml(o.sample_name || '-') + '</td>'
       + roleCell
       + '<td>' + escapeHtml(o.chart_number || '-') + '</td>'
-      + '<td>' + statusBadge(o.status) + '</td>'
+      + '<td>' + statusBadge(o.status, o) + '</td>'
       + '<td>' + formatDateShort(o.created_at) + '</td>'
       + '<td>' + (o.status === 'completed' || o.status === 'failed' || o.status === 'cancelled' ? formatDateShort(o.updated_at) : '-') + '</td>'
       + '<td onclick="event.stopPropagation()"><div class="result-cell">' + resultIcons + '</div></td>'
@@ -4073,6 +4132,7 @@ function loadOrders() {
   apiFetch(url).then(function(orders) {
     cachedOrders = orders || [];
     renderOrderTable();
+    _scheduleQcDetailPoll();
   }).catch(function(err) {
     showToast('오더 목록을 불러올 수 없습니다.', 'error');
     cachedOrders = [];
@@ -4444,7 +4504,7 @@ function setOrderStatusLocally(orderId, tempStatus) {
 
 function startOrder(id) {
   setOrderStatusLocally(id, 'starting');
-  var caseCard = document.querySelector('.reference-card[data-order-id="' + id + '"]');
+  var caseCard = document.querySelector('.case-order-card[data-order-id="' + id + '"]');
   if (caseCard) {
     var statusEl = caseCard.querySelector('.case-order-status');
     var actionEl = caseCard.querySelector('.case-order-action');
@@ -4503,7 +4563,8 @@ function rerunOrder(id) {
     setOrderStatusLocally(id, 'starting');
     showToast('Resume 실행 요청 중...', 'info');
     apiFetch('/api/orders/' + id + '/rerun', { method: 'POST' }).then(function(r) {
-      if (r.success) { showToast('Resume 실행을 시작했습니다.', 'success'); resetLogForOrder(id); }
+      if (r.success && r.queued) { showToast(r.message || '대기열에 등록했습니다.', 'info'); }
+      else if (r.success) { showToast('Resume 실행을 시작했습니다.', 'success'); resetLogForOrder(id); }
       else { showToast(r.error || '재실행에 실패했습니다.', 'error'); }
       loadOrders();
     }).catch(function() { showToast('요청에 실패했습니다.', 'error'); loadOrders(); });
@@ -4515,7 +4576,8 @@ function forceOrder(id) {
     setOrderStatusLocally(id, 'starting');
     showToast('처음부터 실행 요청 중...', 'info');
     apiFetch('/api/orders/' + id + '/force', { method: 'POST' }).then(function(r) {
-      if (r.success) { showToast('처음부터 실행을 시작했습니다.', 'success'); resetLogForOrder(id); }
+      if (r.success && r.queued) { showToast(r.message || '대기열에 등록했습니다.', 'info'); }
+      else if (r.success) { showToast('처음부터 실행을 시작했습니다.', 'success'); resetLogForOrder(id); }
       else { showToast(r.error || '강제 실행에 실패했습니다.', 'error'); }
       loadOrders();
     }).catch(function() { showToast('요청에 실패했습니다.', 'error'); loadOrders(); });
@@ -4982,10 +5044,13 @@ function downloadReviewVcf() {
 var qcData = null;
 
 function openQC(orderId) {
+  qcOrderId = orderId;
   document.getElementById('qcOverlay').classList.add('open');
   document.getElementById('qcSummary').innerHTML = '<div style="padding:12px;color:var(--text-muted);text-align:center;grid-column:1/-1">QC 데이터를 불러오는 중...</div>';
   document.getElementById('qcTabs').innerHTML = '';
   document.getElementById('qcTabContents').innerHTML = '';
+  var progress = document.getElementById('qcDetailProgress');
+  if (progress) progress.style.display = 'none';
 
   apiFetch('/api/orders/' + orderId + '/qc_data').then(function(d) {
     if (!d.success) { showToast(d.error || 'QC 데이터를 불러올 수 없습니다.', 'error'); return; }
@@ -4995,12 +5060,15 @@ function openQC(orderId) {
     document.getElementById('qcTitle').innerHTML = (d.order_name || d.sample_name) + ' — QC Report' + panelBadge;
     var dlBtn = document.getElementById('qcSummaryDlBtn');
     if (dlBtn) dlBtn.style.display = isRna ? 'none' : 'inline-flex';
+    var detailBtn = document.getElementById('qcDetailRunBtn');
+    if (detailBtn) detailBtn.style.display = isRna ? 'none' : 'inline-flex';
     if (isRna) {
       renderRnaQCSummary(d);
     } else {
       renderQCSummary(d);
     }
     renderQCTabs(d);
+    if (!isRna) refreshQcDetail(orderId);
   }).catch(function() { showToast('QC 데이터 로딩 실패', 'error'); });
 }
 
@@ -5018,7 +5086,7 @@ function buildQcSummaryLines(d) {
   var si = d.subsample_info || {};
   var originalQc = d.original_fastq_qc || {};
   var downsampleStatus = si.enabled === true ? 'Applied'
-    : (si.enabled === false ? 'Not applied' : 'Unknown (legacy metadata)');
+    : (si.enabled === false ? 'Not applied' : 'Not recorded');
   var provenance = [
     'Downsampling: ' + downsampleStatus,
     'Original FASTQ R1: ' + (si.r1_gb != null ? si.r1_gb + ' GB' : '—'),
@@ -5141,7 +5209,7 @@ function renderQCSummary(d) {
     var applied = si.enabled === true;
     var known = si.enabled === true || si.enabled === false;
     var accent = applied ? 'var(--orange,#eb9700)' : (known ? 'var(--teal,#0f9f8f)' : 'var(--text-muted,#64748b)');
-    var title = applied ? 'Downsampling 적용됨' : (known ? 'Downsampling 미적용' : 'Downsampling 여부 미확인');
+    var title = applied ? 'Downsampling 적용됨' : (known ? 'Downsampling 미적용' : 'Downsampling 기록 없음');
     var detail = 'Original FASTQ ' + (si.total_gb != null ? si.total_gb + ' GB' : '크기 확인 불가');
     if (si.r1_gb != null || si.r2_gb != null) {
       detail += ' (R1 ' + (si.r1_gb != null ? si.r1_gb : '—') + ' + R2 '
@@ -5155,8 +5223,16 @@ function renderQCSummary(d) {
         detail += ' &nbsp;·&nbsp; <strong>원본의 ' + Number(si.retained_pct).toFixed(2)
           + '% 사용 (' + Number(si.reduced_pct || 0).toFixed(2) + '% 감소)</strong>';
       }
-    } else if (!known) {
-      detail += ' &nbsp;·&nbsp; 과거 실행의 Downsampling 메타데이터가 없습니다.';
+    } else if (known && si.reason === 'disabled') {
+      detail += ' &nbsp;·&nbsp; Downsampling이 꺼져 있어 원본 FASTQ를 그대로 사용했습니다.';
+    } else if (known && si.total_gb != null && si.threshold_gb != null
+        && Number(si.total_gb) < Number(si.threshold_gb)) {
+      detail += ' &nbsp;·&nbsp; 원본 ' + si.total_gb + ' GB가 임계값 ' + si.threshold_gb
+        + ' GB 미만이라 Downsampling을 하지 않았습니다.';
+    } else if (known) {
+      detail += ' &nbsp;·&nbsp; 원본 FASTQ를 그대로 사용했습니다.';
+    } else {
+      detail += ' &nbsp;·&nbsp; 이 분석에는 Downsampling 적용 여부가 기록되어 있지 않습니다.';
     }
     html += '<div style="grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:10px 14px;'
       + 'background:var(--bg);border:1px solid var(--border);'
@@ -5234,14 +5310,18 @@ function renderQCSummary(d) {
   html += '<div class="qc-kpi ' + (onTargetCapturePct != null ? kpiClass(onTargetCapturePct, 0.70, 0.50, true) : 'neutral') + '">'
     + '<div class="kpi-label">On-Target Reads % (Capture)</div>'
     + '<div class="kpi-value">' + (onTargetCapturePct != null ? (onTargetCapturePct * 100).toFixed(2) + '%' : '—') + '</div>'
-    + '<div class="kpi-sub">실험 포획 효율 (capture BED 기준)</div></div>';
+    + '<div class="kpi-sub">' + (qs.ontarget_source === 'umi_deduped'
+      ? '최종 BAM 기준 (1차 BAM 없음, 기존 Aligned 값은 유지)'
+      : '실험 포획 효율 (capture BED 기준)') + '</div></div>';
 
   // On-Target Rate — Reads, Primary BED (narrow, analytical coverage)
   var onTargetPrimaryPct = (qs.ontarget_primary_pct != null) ? qs.ontarget_primary_pct / 100 : null;
   html += '<div class="qc-kpi ' + (onTargetPrimaryPct != null ? kpiClass(onTargetPrimaryPct, 0.60, 0.40, true) : 'neutral') + '">'
     + '<div class="kpi-label">On-Target Reads % (Primary)</div>'
     + '<div class="kpi-value">' + (onTargetPrimaryPct != null ? (onTargetPrimaryPct * 100).toFixed(2) + '%' : '—') + '</div>'
-    + '<div class="kpi-sub">분석 타겟 커버 (primary BED 기준)</div></div>';
+    + '<div class="kpi-sub">' + (qs.ontarget_source === 'umi_deduped'
+      ? '최종 BAM 기준 (1차 BAM 없음, 기존 Aligned 값은 유지)'
+      : '분석 타겟 커버 (primary BED 기준)') + '</div></div>';
 
   // On-Target Rate — Bases from HsMetrics (PCT_USABLE_BASES_ON_TARGET, capture target)
   var onTargetBasesPct = parseFloat(hs.pct_usable_bases_on_target);
@@ -5305,6 +5385,7 @@ function renderQCTabs(d) {
     if (d.duplicates) tabs.push({ id: 'duplicates', label: 'Duplicates' });
     if (d.umi_qc) tabs.push({ id: 'umi', label: 'UMI' });
     if (d.mismatch_rate) tabs.push({ id: 'mismatch', label: 'Mismatch Rate' });
+    if (d.qc_detail) tabs.push({ id: 'qc_detail', label: 'Detailed Report' });
   }
 
   var tabHtml = '';
@@ -5336,6 +5417,7 @@ function buildQCTabContent(tabId, d) {
     case 'duplicates': return buildDuplicatesTab(d);
     case 'umi': return buildUmiTab(d);
     case 'mismatch': return buildMismatchTab(d);
+    case 'qc_detail': return buildQcDetailTab(d);
     // ── RNA-seq tabs ─────────────────────────────────────────────────────────────────────────
     case 'rna_alignment': return buildRnaAlignmentTab(d);
     case 'rna_featurecounts': return buildRnaFeatureCountsTab(d);
@@ -6214,7 +6296,23 @@ function buildAlignmentTab(d) {
     html += '<div class="qc-section-title">' + sec.title + '</div>';
     html += qcRow('Total Reads', fmtNum(a.total_reads));
     html += qcRow('Reads Aligned', fmtNum(a.pf_reads_aligned));
-    html += qcRow('Alignment Rate', fmtPct(a.pct_pf_reads_aligned));
+    if (sec.key === 'alignment_umi_deduped') {
+      var total = parseFloat(a.total_reads);
+      var alignedN = parseFloat(a.pf_reads_aligned);
+      var unmappedPct = (total > 0 && !isNaN(alignedN))
+        ? ((total - alignedN) / total * 100) : NaN;
+      html += qcRow('Unmapped Consensus Rate',
+        isNaN(unmappedPct) ? '-' : unmappedPct.toFixed(4) + '%');
+    } else {
+      var mapped = (d.qc_summary || {}).mapped_pct;
+      if (mapped == null) {
+        var before = parseFloat((d.fastp || {}).before_total_reads);
+        var pf = parseFloat(a.pf_reads_aligned);
+        if (before > 0 && pf > 0) mapped = Math.round(pf / before * 10000) / 100;
+      }
+      html += qcRow('Alignment Rate',
+        mapped != null ? Number(mapped).toFixed(2) + '%' : '-');
+    }
     html += qcRow('Mismatch Rate', fmtPct(a.pf_mismatch_rate));
     html += qcRow('Chimera Rate', fmtPct(a.pct_chimeras));
     html += qcRow('Adapter Rate', fmtPct(a.pct_adapter));
@@ -6322,6 +6420,146 @@ function buildMismatchTab(d) {
   html += qcRow('T>A', (parseFloat(mm.TA || 0) * 100).toFixed(4) + '%');
   html += qcRow('T>C', (parseFloat(mm.TC || 0) * 100).toFixed(4) + '%');
   html += qcRow('T>G', (parseFloat(mm.TG || 0) * 100).toFixed(4) + '%');
+  html += '</div>';
+  return html;
+}
+
+var qcOrderId = null;
+var qcDetailTimer = null;
+var qcDetailListTimer = null;
+
+function _scheduleQcDetailPoll() {
+  if (qcDetailListTimer) clearTimeout(qcDetailListTimer);
+  var active = (cachedOrders || []).some(function(order) { return order.qc_detail_status === 'running'; });
+  if (!active && !(qcData && document.getElementById('qcDetailProgress') && document.getElementById('qcDetailProgress').style.display !== 'none' && document.getElementById('qcDetailStopBtn').style.display !== 'none')) return;
+  qcDetailListTimer = setTimeout(function() {
+    qcDetailListTimer = null;
+    loadOrders();
+    if (qcOrderId && document.getElementById('qcOverlay').classList.contains('open')) refreshQcDetail(qcOrderId);
+  }, 4000);
+}
+
+function startQcDetail() {
+  if (!qcOrderId) return;
+  var btn = document.getElementById('qcDetailRunBtn');
+  if (btn) btn.disabled = true;
+  apiFetch('/api/orders/' + qcOrderId + '/qc_detail/start', { method: 'POST' }).then(function(r) {
+    if (btn) btn.disabled = false;
+    if (!r.success) { showToast(r.error || 'QC Detail을 시작하지 못했습니다.', 'error'); return; }
+    showToast(r.message || 'QC Detail 계산을 시작했습니다.', 'info');
+    refreshQcDetail(qcOrderId);
+    loadOrders();
+  }).catch(function() {
+    if (btn) btn.disabled = false;
+    showToast('QC Detail 요청에 실패했습니다.', 'error');
+  });
+}
+
+function stopQcDetail() {
+  if (!qcOrderId) return;
+  apiFetch('/api/orders/' + qcOrderId + '/qc_detail/stop', { method: 'POST' }).then(function() {
+    showToast('QC Detail을 중지했습니다.', 'info');
+    refreshQcDetail(qcOrderId);
+    loadOrders();
+  });
+}
+
+function refreshQcDetail(orderId) {
+  apiFetch('/api/orders/' + orderId + '/qc_detail').then(function(d) {
+    if (!d || orderId !== qcOrderId) return;
+    var box = document.getElementById('qcDetailProgress');
+    var running = d.status === 'running';
+    var failed = d.status === 'failed' || d.status === 'cancelled';
+    var watching = box && box.style.display !== 'none';
+    if (box) box.style.display = (running || failed) ? '' : 'none';
+    if (running || failed) {
+      document.getElementById('qcDetailMessage').textContent = d.message || (running ? 'QC Detail 계산 중' : d.status);
+      document.getElementById('qcDetailPct').textContent = (d.progress || 0) + '%';
+      document.getElementById('qcDetailBar').style.width = Math.max(0, Math.min(100, d.progress || 0)) + '%';
+      var log = document.getElementById('qcDetailLog');
+      log.style.display = d.log ? '' : 'none';
+      log.textContent = d.log || '';
+      log.scrollTop = log.scrollHeight;
+      document.getElementById('qcDetailStopBtn').style.display = running ? '' : 'none';
+    }
+    if (d.status === 'completed' && d.report && qcData && !qcData.qc_detail) {
+      qcData.qc_detail = d.report;
+      renderQCTabs(qcData);
+      if (watching) switchQCTab('qc_detail');
+      document.getElementById('qcDetailStopBtn').style.display = 'none';
+    } else if (d.status === 'completed') {
+      document.getElementById('qcDetailStopBtn').style.display = 'none';
+    }
+    if (running) _scheduleQcDetailPoll();
+  }).catch(function() {});
+}
+
+function _fmtPctNum(value) {
+  if (value === null || value === undefined || value === '') return '—';
+  var num = Number(value);
+  return isNaN(num) ? '—' : num.toFixed(2) + '%';
+}
+
+function buildQcDetailTab(d) {
+  var report = d.qc_detail || {};
+  var html = '<div class="qc-detail-grid">';
+  (report.notes || []).forEach(function(note) {
+    html += '<div style="grid-column:1/-1;font-size:.78rem;color:var(--text-muted);margin-bottom:4px">' + escapeHtml(note) + '</div>';
+  });
+  var checks = report.checks || [];
+  if (checks.length) {
+    html += '<div class="qc-section-title">정합성</div>';
+    checks.forEach(function(check) {
+      html += qcRow(check.check, (check.pass ? '통과' : '불일치') + '  (' + check.lhs + ' / ' + check.rhs + ')');
+    });
+  }
+  html += '<div class="qc-section-title">단계별 손실 (분모 R3)</div>';
+  (report.ledger || []).forEach(function(row) {
+    html += qcRow(row.stage, fmtNum(row.reads) + '  (' + _fmtPctNum(row.pct_of_R3) + ')');
+  });
+  var mapping = report.mapping || {};
+  html += '<div class="qc-section-title">정렬 분해</div>';
+  html += qcRow('Proper pair / fastp 입력', _fmtPctNum(mapping.dbg_aln_proper));
+  html += qcRow('BAM 내 mapping rate', _fmtPctNum(mapping.dbg_mapped_of_R4));
+  html += qcRow('fastp 입력 대비 mapped', _fmtPctNum(mapping.dbg_mapped_of_R3));
+  html += qcRow('mapped 중 proper', _fmtPctNum(mapping.dbg_proper_of_mapped));
+  html += qcRow('R1 mapping rate', _fmtPctNum(mapping.r1_mapping_rate));
+  html += qcRow('R2 mapping rate', _fmtPctNum(mapping.r2_mapping_rate));
+  html += qcRow('R1/R2 격차', mapping.dbg_mate_gap == null ? '—' : Number(mapping.dbg_mate_gap).toFixed(2) + ' %p');
+  if ((report.improper || []).length) {
+    html += '<div class="qc-section-title">Improper pair</div>';
+    report.improper.forEach(function(row) {
+      html += qcRow(row.code, fmtNum(row.n) + '  (P2의 ' + _fmtPctNum(row.pct_of_P2) + ', R3의 ' + _fmtPctNum(row.pct_of_R3) + ')');
+    });
+  }
+  var features = report.mapped_features || {};
+  html += '<div class="qc-section-title">Mapped read 특성 (표본 ' + fmtNum(features.sampled_reads) + ')</div>';
+  html += qcRow('MAPQ 0', _fmtPctNum(features.mapq0_pct));
+  html += qcRow('MAPQ < 20', _fmtPctNum(features.mapq_lt20_pct));
+  html += qcRow('MAPQ ≥ 60', _fmtPctNum(features.mapq_ge60_pct));
+  html += qcRow('Soft-clip base', _fmtPctNum(features.softclip_base_pct));
+  html += qcRow('3′ soft-clip 비중', _fmtPctNum(features.softclip_3p_share_pct));
+  html += qcRow('NM / aligned base', features.nm_per_aligned_base == null ? '—' : String(features.nm_per_aligned_base));
+  var on = report.on_target || {};
+  html += '<div class="qc-section-title">Capture</div>';
+  html += qcRow('On-target reads', fmtNum(on.reads) + '  (' + _fmtPctNum(on.pct_of_R3) + ' of R3)');
+  html += qcRow('On-target / mapped', _fmtPctNum(on.pct_of_mapped));
+  if ((report.offtarget || []).length) {
+    html += '<div class="qc-section-title">Off-target</div>';
+    report.offtarget.forEach(function(row) {
+      html += qcRow(row.class, fmtNum(row.n) + '  (off ' + _fmtPctNum(row.pct_of_off) + ', R3 ' + _fmtPctNum(row.pct_of_R3) + ')');
+    });
+  }
+  if ((report.unmapped || []).length) {
+    html += '<div class="qc-section-title">Unmapped 분류</div>';
+    report.unmapped.forEach(function(row) {
+      html += qcRow(row.class, _fmtPctNum(row.pct_of_unmapped) + ' of unmapped, ' + _fmtPctNum(row.pct_of_R3) + ' of R3');
+    });
+  }
+  html += '<div class="qc-section-title">가설</div>';
+  (report.verdicts || []).forEach(function(row) {
+    html += qcRow(row.id + ' ' + row.hypothesis, row.judgement);
+  });
   html += '</div>';
   return html;
 }
@@ -6902,7 +7140,9 @@ function submitAndRerun() {
   _saveAndThen(targetId, '변경 저장 완료. 처음부터 분석 재실행 중...', function() {
     setOrderStatusLocally(targetId, 'starting');
     apiFetch('/api/orders/' + targetId + '/force', { method: 'POST' }).then(function(fr) {
-      if (fr.success) {
+      if (fr.success && fr.queued) {
+        showToast(fr.message || '실행 슬롯이 사용 중이라 대기열에 등록했습니다.', 'info');
+      } else if (fr.success) {
         showToast('재분석을 시작했습니다.', 'success');
         resetLogForOrder(targetId);
       } else {
@@ -6921,7 +7161,10 @@ function submitAndRerunQC() {
     setOrderStatusLocally(targetId, 'starting');
     apiFetch('/api/orders/' + targetId + '/rerun_qc', { method: 'POST' }).then(function(fr) {
       if (fr.success) {
-        showToast('QC 재실행을 시작했습니다. (기존 BAM 재사용)', 'success');
+        var qcMsg = fr.aligned_bam_present === false
+          ? 'QC 재실행을 시작했습니다. 1차 BAM이 없어 Alignment, Insert Size, Duplication, Aligned On-target은 기존 값을 유지합니다.'
+          : 'QC 재실행을 시작했습니다. (기존 BAM 재사용)';
+        showToast(qcMsg, 'success');
         resetLogForOrder(targetId);
       } else {
         showToast(fr.error || 'QC 재실행에 실패했습니다.', 'error');
@@ -7303,7 +7546,10 @@ function saveServicePreset() {
     body: JSON.stringify(payload)
   }).then(function(r) {
     if (!r.success) throw new Error(r.error || '저장 실패');
-    showToast('Preset이 저장되었습니다.', 'success');
+    var updatedOrders = Number(r.updated_orders || 0);
+    showToast(updatedOrders
+      ? 'Preset이 저장되었고, 이 Preset을 쓰는 오더 ' + updatedOrders + '개에 적용했습니다.'
+      : 'Preset이 저장되었습니다.', 'success');
     closePresetEditor();
     return loadServices().then(loadServiceDefinitions);
   }).catch(function(e) { showToast(e.message || 'Preset 저장에 실패했습니다.', 'error'); });
