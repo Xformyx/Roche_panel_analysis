@@ -1007,6 +1007,127 @@ def is_admin_user(user_id):
     return bool(row and row.get("role") == "admin")
 
 
+def request_sees_all_orders():
+    """Admin sessions and the shared LIS/CLI key are not limited to one owner.
+
+    A valid API key has no session user. It is a system credential, so order
+    and case queries stay unscoped. Empty created_by values stay visible only
+    through this path.
+    """
+    if _api_key_auth():
+        return True
+    return is_admin_user(session.get("user_id"))
+
+
+def _owner_predicate(column):
+    """Return (sql, params) restricting a column to the signed-in user."""
+    if request_sees_all_orders():
+        return "", []
+    return f"{column}=?", [session.get("user_id") or ""]
+
+
+def _iter_order_ids(values):
+    found = []
+    for value in values:
+        if value is None:
+            continue
+        if isinstance(value, (list, tuple)):
+            found.extend(_iter_order_ids(value))
+            continue
+        for part in str(value).split(","):
+            part = part.strip()
+            if part:
+                found.append(part)
+    return found
+
+
+def _assert_orders_visible(db, values):
+    """Reject references to orders the caller is not allowed to see."""
+    if request_sees_all_orders():
+        return
+    uid = session.get("user_id") or ""
+    for order_id in _iter_order_ids(values):
+        row = db.execute(
+            "SELECT created_by_user_id FROM orders WHERE id=?", (order_id,)
+        ).fetchone()
+        if not row or (row["created_by_user_id"] or "") != uid:
+            raise ValueError("참조 오더를 찾을 수 없습니다.")
+
+
+def _reassign_records_to_user(db, user_id, order_id=None, case_id=None):
+    """Move an order, or a whole case, to another registered user.
+
+    A case is never split across registrars. Reassigning any order that
+    belongs to a case updates the case and every order in it.
+    """
+    target = find_user_for_login(user_id)
+    if not target:
+        raise ValueError("등록된 사용자가 아닙니다.")
+    owner = target["id"]
+    now = datetime.now().isoformat()
+    resolved_case = (case_id or "").strip()
+    if order_id and not resolved_case:
+        row = db.execute(
+            "SELECT id, case_id FROM orders WHERE id=?", (order_id,)
+        ).fetchone()
+        if not row:
+            raise LookupError("Order not found")
+        resolved_case = (row["case_id"] or "").strip()
+        if not resolved_case:
+            db.execute(
+                "UPDATE orders SET created_by_user_id=?, updated_at=? WHERE id=?",
+                (owner, now, order_id),
+            )
+            return {"user_id": owner, "case_id": "", "updated_orders": 1}
+    if not resolved_case:
+        raise LookupError("Order not found")
+    case = db.execute(
+        "SELECT id FROM analysis_cases WHERE id=?", (resolved_case,)
+    ).fetchone()
+    if not case:
+        raise LookupError("Case not found")
+    cursor = db.execute(
+        "UPDATE orders SET created_by_user_id=?, updated_at=? WHERE case_id=?",
+        (owner, now, resolved_case),
+    )
+    db.execute(
+        "UPDATE analysis_cases SET created_by=?, updated_at=? WHERE id=?",
+        (owner, now, resolved_case),
+    )
+    return {
+        "user_id": owner,
+        "case_id": resolved_case,
+        "updated_orders": cursor.rowcount,
+    }
+
+
+@app.before_request
+def _enforce_record_scope():
+    """Hide another user's order or case when it is opened by id."""
+    view_args = request.view_args or {}
+    order_id = view_args.get("order_id")
+    case_id = view_args.get("case_id")
+    if not order_id and not case_id:
+        return None
+    if request_sees_all_orders():
+        return None
+    uid = session.get("user_id") or ""
+    db = get_db()
+    if order_id:
+        row = db.execute(
+            "SELECT created_by_user_id FROM orders WHERE id=?", (order_id,)
+        ).fetchone()
+        if row is not None and (row["created_by_user_id"] or "") != uid:
+            return jsonify({"error": "Not found"}), 404
+    if case_id:
+        row = db.execute(
+            "SELECT created_by FROM analysis_cases WHERE id=?", (case_id,)
+        ).fetchone()
+        if row is not None and (row["created_by"] or "") != uid:
+            return jsonify({"error": "Not found"}), 404
+    return None
+
+
 def _normalize_preset_config(config, base=None):
     if not isinstance(config, dict):
         raise ValueError("config must be a JSON object")
@@ -1180,6 +1301,12 @@ def _insert_order(db, data, *, validate_longitudinal=True):
         raise ValueError("Longitudinal analysis is disabled")
 
     reuse_wid = str(data.get("reuse_work_order_id") or "").strip()
+    _assert_orders_visible(db, [
+        reuse_wid,
+        data.get("baseline_order_id"),
+        data.get("germline_order_id"),
+        data.get("followup_order_ids"),
+    ])
     if reuse_wid:
         if order_type != "longitudinal":
             raise ValueError("reuse_work_order_id is only valid for longitudinal orders")
@@ -1233,6 +1360,8 @@ def _insert_order(db, data, *, validate_longitudinal=True):
     if case_id:
         case = db.execute("SELECT * FROM analysis_cases WHERE id=?", (case_id,)).fetchone()
         if not case:
+            raise ValueError("case_id not found")
+        if not request_sees_all_orders() and (case["created_by"] or "") != (session.get("user_id") or ""):
             raise ValueError("case_id not found")
         if service_id != case["service_id"]:
             raise ValueError("order service_id must match case service_id")
@@ -2677,6 +2806,9 @@ def auth_me():
         "authenticated": True,
         "user_id": row["id"],
         "name": row.get("name") or "",
+        "affiliation": row.get("affiliation") or "",
+        "phone": row.get("phone") or "",
+        "email": row.get("email") or "",
         "role": row.get("role") or "user",
         "must_change_password": bool(row.get("must_change_password")),
     })
@@ -2711,12 +2843,16 @@ def auth_logout():
 @app.route("/api/auth/api_key", methods=["GET"])
 def auth_get_api_key():
     """Return (or auto-create) the API key for external CLI integration."""
+    if not is_admin_user(session.get("user_id")):
+        return jsonify({"error": "관리자만 API Key를 조회할 수 있습니다."}), 403
     return jsonify({"api_key": get_or_create_api_key()})
 
 
 @app.route("/api/auth/api_key/regenerate", methods=["POST"])
 def auth_regenerate_api_key():
     """Generate a new API key, invalidating the previous one."""
+    if not is_admin_user(session.get("user_id")):
+        return jsonify({"error": "관리자만 API Key를 재발급할 수 있습니다."}), 403
     new_key = "rnxt-" + uuid.uuid4().hex
     db = get_db()
     db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('api_key', ?)", (new_key,))
@@ -2845,6 +2981,83 @@ def api_admin_users_create():
     return jsonify({"success": True, "user_id": new_id})
 
 
+def _profile_from_row(row):
+    return {
+        "id": row["id"],
+        "user_id": row["id"],
+        "name": row.get("name") or "",
+        "affiliation": row.get("affiliation") or "",
+        "phone": row.get("phone") or "",
+        "email": row.get("email") or "",
+        "role": row.get("role") or "user",
+        "must_change_password": bool(row.get("must_change_password")),
+    }
+
+
+def _save_user_profile(db, actor_id, user_id, data):
+    """Update profile fields. Role changes are limited to an admin actor."""
+    target = find_user_for_login(user_id)
+    if not target:
+        raise LookupError("존재하지 않는 사용자입니다.")
+    actor_is_admin = is_admin_user(actor_id)
+    if not actor_is_admin and actor_id != target["id"]:
+        raise PermissionError("본인 정보만 수정할 수 있습니다.")
+
+    name = str(data.get("name") if "name" in data else target.get("name") or "").strip()
+    if not name:
+        raise ValueError("이름은 필수입니다.")
+    affiliation = str(
+        data.get("affiliation") if "affiliation" in data else target.get("affiliation") or ""
+    ).strip()
+    phone = str(data.get("phone") if "phone" in data else target.get("phone") or "").strip()
+    email = str(data.get("email") if "email" in data else target.get("email") or "").strip()
+    role = target.get("role") or "user"
+    if "role" in data and data.get("role") is not None:
+        requested = str(data.get("role") or "").strip().lower()
+        if requested not in ("admin", "user"):
+            raise ValueError("역할은 관리자 또는 일반만 선택할 수 있습니다.")
+        if requested != role and not actor_is_admin:
+            raise PermissionError("역할은 관리자만 변경할 수 있습니다.")
+        if actor_is_admin:
+            role = requested
+    if role != "admin" and (target.get("role") or "") == "admin":
+        others = db.execute(
+            "SELECT COUNT(*) c FROM users WHERE role='admin' AND id!=?",
+            (target["id"],),
+        ).fetchone()["c"]
+        if others < 1:
+            raise ValueError("마지막 관리자의 역할은 바꿀 수 없습니다.")
+    db.execute(
+        "UPDATE users SET name=?, affiliation=?, phone=?, email=?, role=? WHERE id=?",
+        (name, affiliation, phone, email, role, target["id"]),
+    )
+    updated = dict_from_row(
+        db.execute("SELECT * FROM users WHERE id=?", (target["id"],)).fetchone()
+    )
+    return _profile_from_row(updated)
+
+
+@app.route("/api/users/<user_id>", methods=["PUT"])
+def api_update_user(user_id):
+    actor = session.get("user_id")
+    if not actor:
+        return jsonify({"success": False, "error": "Unauthorized"}), 401
+    db = get_db()
+    try:
+        profile = _save_user_profile(db, actor, user_id, request.json or {})
+        db.commit()
+    except LookupError as exc:
+        db.rollback()
+        return jsonify({"success": False, "error": str(exc)}), 404
+    except PermissionError as exc:
+        db.rollback()
+        return jsonify({"success": False, "error": str(exc)}), 403
+    except ValueError as exc:
+        db.rollback()
+        return jsonify({"success": False, "error": str(exc)}), 400
+    return jsonify({"success": True, "user": profile})
+
+
 # ---------------------------------------------------------------------------
 # Routes — Pages
 # ---------------------------------------------------------------------------
@@ -2965,30 +3178,53 @@ def api_system_resources():
 def api_dashboard():
     db = get_db()
     sync_order_statuses()
-    total = db.execute("SELECT COUNT(*) c FROM orders").fetchone()["c"]
-    running = db.execute("SELECT COUNT(*) c FROM orders WHERE status='running'").fetchone()["c"]
-    completed = db.execute("SELECT COUNT(*) c FROM orders WHERE status='completed'").fetchone()["c"]
-    failed = db.execute("SELECT COUNT(*) c FROM orders WHERE status='failed'").fetchone()["c"]
-    queued = db.execute("SELECT COUNT(*) c FROM orders WHERE status='queued'").fetchone()["c"]
-    registered = db.execute("SELECT COUNT(*) c FROM orders WHERE status='registered'").fetchone()["c"]
+    owner_sql, owner_params = _owner_predicate("created_by_user_id")
 
+    def _count(status=None):
+        clauses, params = [], []
+        if status:
+            clauses.append("status=?")
+            params.append(status)
+        if owner_sql:
+            clauses.append(owner_sql)
+            params.extend(owner_params)
+        where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+        return db.execute("SELECT COUNT(*) c FROM orders" + where, params).fetchone()["c"]
+
+    total = _count()
+    running = _count("running")
+    completed = _count("completed")
+    failed = _count("failed")
+    queued = _count("queued")
+    registered = _count("registered")
+
+    recent_owner, recent_params = _owner_predicate("o.created_by_user_id")
+    recent_where = ("WHERE " + recent_owner) if recent_owner else ""
     recent = db.execute(
-        """SELECT o.id, o.order_name, o.sample_name, o.status, o.updated_at,
+        f"""SELECT o.id, o.order_name, o.sample_name, o.status, o.updated_at,
                   o.panel_type, o.service_id,
                   COALESCE(s.name_en, o.service_id) AS service_name,
                   COALESCE(s.color, '#64748B') AS service_color
            FROM orders o
            LEFT JOIN services s ON s.id=o.service_id
-           ORDER BY o.updated_at DESC LIMIT 10"""
+           {recent_where}
+           ORDER BY o.updated_at DESC LIMIT 10""",
+        recent_params,
     ).fetchall()
+    queued_clauses = ["o.status='queued'"]
+    queued_params = []
+    if recent_owner:
+        queued_clauses.append(recent_owner)
+        queued_params.extend(recent_params)
     queued_orders = db.execute(
-        """SELECT o.id, o.order_name, o.sample_name, o.updated_at, o.service_id,
+        f"""SELECT o.id, o.order_name, o.sample_name, o.updated_at, o.service_id,
                   COALESCE(s.name_en, o.service_id) AS service_name,
                   COALESCE(s.color, '#64748B') AS service_color
            FROM orders o
            LEFT JOIN services s ON s.id=o.service_id
-           WHERE o.status='queued'
-           ORDER BY o.updated_at ASC, o.created_at ASC, o.id ASC"""
+           WHERE {" AND ".join(queued_clauses)}
+           ORDER BY o.updated_at ASC, o.created_at ASC, o.id ASC""",
+        queued_params,
     ).fetchall()
 
     return jsonify({
@@ -3570,6 +3806,10 @@ def api_cases():
     if analysis_mode:
         sql += " AND analysis_mode=?"
         params.append(analysis_mode)
+    owner_sql, owner_params = _owner_predicate("created_by")
+    if owner_sql:
+        sql += " AND " + owner_sql
+        params.extend(owner_params)
     cases = db.execute(sql + " ORDER BY created_at DESC", params).fetchall()
     result = []
     for row in cases:
@@ -3623,6 +3863,26 @@ def api_get_case(case_id):
     if not case:
         return jsonify({"error": "Case not found"}), 404
     return jsonify(_case_response(db, case))
+
+
+@app.route("/api/cases/<case_id>/owner", methods=["POST"])
+def api_reassign_case_owner(case_id):
+    if not is_admin_user(session.get("user_id")):
+        return jsonify({"success": False, "error": "관리자만 오더 등록자를 변경할 수 있습니다."}), 403
+    data = request.json or {}
+    db = get_db()
+    try:
+        result = _reassign_records_to_user(
+            db, data.get("user_id") or "", case_id=case_id,
+        )
+        db.commit()
+    except ValueError as exc:
+        db.rollback()
+        return jsonify({"success": False, "error": str(exc)}), 400
+    except LookupError as exc:
+        db.rollback()
+        return jsonify({"success": False, "error": str(exc)}), 404
+    return jsonify({"success": True, **result})
 
 
 @app.route("/api/cases/<case_id>/followups", methods=["POST"])
@@ -3772,6 +4032,10 @@ def api_orders():
     elif order_view == "legacy_longitudinal":
         clauses.append("order_type='longitudinal'")
         clauses.append("COALESCE(case_id, '')=''")
+    owner_sql, owner_params = _owner_predicate("created_by_user_id")
+    if owner_sql:
+        clauses.append(owner_sql)
+        params.extend(owner_params)
     where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
     rows = db.execute(
         "SELECT * FROM orders" + where + " ORDER BY created_at DESC", params
@@ -3787,10 +4051,15 @@ def api_orders():
 def api_completed_list():
     """Return completed orders that can serve as Baseline/Germline/Followup references."""
     db = get_db()
+    owner_sql, owner_params = _owner_predicate("created_by_user_id")
+    where = "status='completed'"
+    if owner_sql:
+        where += " AND " + owner_sql
     rows = db.execute(
         "SELECT id, order_name, patient_name, sample_name, chart_number, order_type, "
         "service_id, status, created_at "
-        "FROM orders WHERE status='completed' ORDER BY created_at DESC"
+        "FROM orders WHERE " + where + " ORDER BY created_at DESC",
+        owner_params,
     ).fetchall()
     return jsonify([dict_from_row(r) for r in rows])
 
@@ -3821,6 +4090,26 @@ def api_get_order(order_id):
     return jsonify(order)
 
 
+@app.route("/api/orders/<order_id>/owner", methods=["POST"])
+def api_reassign_order_owner(order_id):
+    if not is_admin_user(session.get("user_id")):
+        return jsonify({"success": False, "error": "관리자만 오더 등록자를 변경할 수 있습니다."}), 403
+    data = request.json or {}
+    db = get_db()
+    try:
+        result = _reassign_records_to_user(
+            db, data.get("user_id") or "", order_id=order_id,
+        )
+        db.commit()
+    except ValueError as exc:
+        db.rollback()
+        return jsonify({"success": False, "error": str(exc)}), 400
+    except LookupError as exc:
+        db.rollback()
+        return jsonify({"success": False, "error": str(exc)}), 404
+    return jsonify({"success": True, **result})
+
+
 @app.route("/api/orders/<order_id>", methods=["PUT"])
 def api_update_order(order_id):
     db = get_db()
@@ -3835,6 +4124,15 @@ def api_update_order(order_id):
 
     data = request.json or {}
     now = datetime.now().isoformat()
+    try:
+        _assert_orders_visible(db, [
+            data.get("baseline_order_id") if "baseline_order_id" in data else None,
+            data.get("germline_order_id") if "germline_order_id" in data else None,
+            data.get("followup_order_ids") if "followup_order_ids" in data else None,
+            data.get("reuse_work_order_id") if "reuse_work_order_id" in data else None,
+        ])
+    except ValueError as exc:
+        return jsonify({"success": False, "error": str(exc)}), 400
 
     order_type = data.get("order_type", row["order_type"])
     if order_type == "longitudinal" and not longitudinal_feature_enabled():
@@ -4303,7 +4601,8 @@ def api_order_logs(order_id):
         return jsonify({"success": False, "error": "Order not found"}), 404
 
     order_snapshot = format_order_snapshot(row)
-    created_by = (row["created_by_user_id"] or "").strip() or "-"
+    owner_user_id = (row["created_by_user_id"] or "").strip()
+    created_by = owner_user_id or "-"
     analysis_by = (row["analysis_by_user_id"] or "").strip() or "-"
 
     sample = row["sample_name"]
@@ -4345,6 +4644,8 @@ def api_order_logs(order_id):
         "success": True,
         "order_snapshot": order_snapshot,
         "created_by_user_id": created_by,
+        "owner_user_id": owner_user_id,
+        "case_id": (row["case_id"] or "").strip(),
         "analysis_by_user_id": analysis_by,
         "logs": log_text,
     })

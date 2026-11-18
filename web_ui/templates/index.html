@@ -686,6 +686,7 @@ tbody tr:hover{background:#F8FAFC}
         <button class="fs-btn" id="fsBtn-lg" onclick="setFontSize('lg')" style="font-size:.95rem">가</button>
       </div>
       <span class="topbar-user" id="topbarUserDisplay"></span>
+      <button type="button" class="btn btn-ghost btn-sm" id="profileBtn" onclick="openMyProfile()" style="display:none">내 정보</button>
       <button type="button" class="btn btn-ghost btn-sm" id="logoutBtn" onclick="logout()" style="display: {{ 'inline-flex' if has_auth_session else 'none' }}">로그아웃</button>
       <span class="topbar-time" id="topbarTime"></span>
     </div>
@@ -948,6 +949,12 @@ tbody tr:hover{background:#F8FAFC}
               <span class="order-info-title">오더 정보</span>
               <span class="order-info-sub" id="orderInfoSampleLabel"></span>
             </div>
+            <div id="orderOwnerEditor" style="display:none;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto">
+              <label for="orderOwnerSelect" style="font-size:.75rem;color:var(--text-muted)">등록자</label>
+              <select id="orderOwnerSelect" style="min-width:180px;font-size:.8rem"></select>
+              <button type="button" class="btn btn-outline btn-sm" onclick="saveOrderOwner()">변경</button>
+              <span id="orderOwnerCaseNote" style="display:none;font-size:.72rem;color:var(--text-muted)">케이스에 속한 오더입니다. 변경하면 케이스와 포함된 오더의 등록자가 함께 바뀝니다.</span>
+            </div>
           </div>
           <div class="order-info-body" id="logSnapshot"></div>
         </div>
@@ -1013,13 +1020,58 @@ tbody tr:hover{background:#F8FAFC}
                 <th>Email</th>
                 <th>역할</th>
                 <th>최초 비번 변경</th>
-                <th style="width:140px">액션</th>
+                <th style="width:220px">액션</th>
               </tr>
             </thead>
             <tbody id="usersTableBody">
               <tr><td colspan="8" class="empty-state"><p>데이터를 불러오는 중...</p></td></tr>
             </tbody>
           </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-overlay" id="userEditModal">
+      <div class="modal" style="max-width:520px">
+        <div class="modal-head">
+          <h2 id="userEditTitle">내 정보</h2>
+          <button type="button" class="modal-close" onclick="closeUserEditor()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+        </div>
+        <div class="modal-body">
+          <div class="form-grid">
+            <div class="form-group">
+              <label>사용자 ID</label>
+              <input type="text" id="editUserId" readonly>
+            </div>
+            <div class="form-group">
+              <label>이름 <span style="color:var(--red)">*</span></label>
+              <input type="text" id="editUserName">
+            </div>
+            <div class="form-group">
+              <label>소속</label>
+              <input type="text" id="editUserAffiliation">
+            </div>
+            <div class="form-group">
+              <label>전화번호</label>
+              <input type="text" id="editUserPhone">
+            </div>
+            <div class="form-group full">
+              <label>Email</label>
+              <input type="email" id="editUserEmail">
+            </div>
+            <div class="form-group" id="editUserRoleGroup">
+              <label>역할</label>
+              <select id="editUserRole">
+                <option value="user">일반</option>
+                <option value="admin">관리자</option>
+              </select>
+              <span id="editUserRoleNote" style="display:none;font-size:.72rem;color:var(--text-muted);margin-top:4px">역할은 관리자만 변경할 수 있습니다.</span>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" onclick="closeUserEditor()">취소</button>
+          <button type="button" class="btn btn-primary" onclick="saveUserEditor()">저장</button>
         </div>
       </div>
     </div>
@@ -1180,7 +1232,7 @@ tbody tr:hover{background:#F8FAFC}
             </div>
 
             <!-- ===== API Key ===== -->
-            <div class="form-section" style="margin-top:20px">
+            <div class="form-section" id="apiKeySection" style="margin-top:20px">
               <div class="form-section-title">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
                 외부 연동 API Key
@@ -2789,6 +2841,8 @@ function showLoginScreen() {
   document.getElementById('loginOverlay').style.display = 'flex';
   var lb = document.getElementById('logoutBtn');
   if (lb) lb.style.display = 'none';
+  var pb = document.getElementById('profileBtn');
+  if (pb) pb.style.display = 'none';
   document.getElementById('passwordForceOverlay').classList.remove('open');
   currentUser = null;
   var tu = document.getElementById('topbarUserDisplay');
@@ -2807,6 +2861,8 @@ function updateTopbarUser() {
   var el = document.getElementById('topbarUserDisplay');
   if (!el || !currentUser) return;
   el.textContent = (currentUser.name ? currentUser.name + ' · ' : '') + (currentUser.user_id || '');
+  var pb = document.getElementById('profileBtn');
+  if (pb) pb.style.display = 'inline-flex';
 }
 
 function submitLogin(ev) {
@@ -2933,18 +2989,19 @@ function loadUsersList() {
       return;
     }
     var myId = (currentUser && currentUser.user_id) || '';
+    window._listedUsers = {};
     var html = '';
     r.users.forEach(function(u) {
       var canReset = (u.role !== 'admin') && (u.id !== myId);
-      var actionCell;
+      var uidJs = escapeHtml(u.id).replace(/'/g, "\\'");
+      var actionCell = '<button class="btn btn-outline btn-sm" onclick="openUserEditor(\''
+        + uidJs + '\')">편집</button>';
       if (canReset) {
-        actionCell = '<button class="btn btn-outline btn-sm" onclick="resetUserPassword(\''
-          + escapeHtml(u.id).replace(/'/g, "\\'") + '\')">비밀번호 초기화</button>';
-      } else if (u.role === 'admin') {
-        actionCell = '<span style="color:var(--text-muted);font-size:.8rem">-</span>';
-      } else {
-        actionCell = '<span style="color:var(--text-muted);font-size:.8rem">본인</span>';
+        actionCell += ' <button class="btn btn-outline btn-sm" onclick="resetUserPassword(\''
+          + uidJs + '\')">비밀번호 초기화</button>';
       }
+      window._listedUsers = window._listedUsers || {};
+      window._listedUsers[u.id] = u;
       html += '<tr>'
         + '<td>' + escapeHtml(u.id) + '</td>'
         + '<td>' + escapeHtml(u.name || '-') + '</td>'
@@ -2959,6 +3016,99 @@ function loadUsersList() {
     tbody.innerHTML = html;
   }).catch(function() {
     document.getElementById('usersTableBody').innerHTML = '<tr><td colspan="8" class="empty-state"><p>목록을 불러올 수 없습니다.</p></td></tr>';
+  });
+}
+
+var editingProfileUserId = '';
+
+function openMyProfile() {
+  apiFetch('/api/auth/me').then(function(me) {
+    if (!me.authenticated) return;
+    currentUser = me;
+    updateTopbarUser();
+    applyUserNav();
+    showUserEditor({
+      id: me.user_id,
+      name: me.name,
+      affiliation: me.affiliation,
+      phone: me.phone,
+      email: me.email,
+      role: me.role
+    }, '내 정보');
+  }).catch(function() {
+    showToast('내 정보를 불러오지 못했습니다.', 'error');
+  });
+}
+
+function openUserEditor(userId) {
+  var user = (window._listedUsers || {})[userId];
+  if (!user) return;
+  showUserEditor(user, '사용자 편집');
+}
+
+function showUserEditor(user, title) {
+  editingProfileUserId = user.id || user.user_id || '';
+  document.getElementById('userEditTitle').textContent = title || '내 정보';
+  document.getElementById('editUserId').value = editingProfileUserId;
+  document.getElementById('editUserName').value = user.name || '';
+  document.getElementById('editUserAffiliation').value = user.affiliation || '';
+  document.getElementById('editUserPhone').value = user.phone || '';
+  document.getElementById('editUserEmail').value = user.email || '';
+  var roleSelect = document.getElementById('editUserRole');
+  var roleNote = document.getElementById('editUserRoleNote');
+  var isAdmin = currentUser && currentUser.role === 'admin';
+  roleSelect.value = user.role === 'admin' ? 'admin' : 'user';
+  roleSelect.disabled = !isAdmin;
+  if (roleNote) roleNote.style.display = isAdmin ? 'none' : 'block';
+  document.getElementById('userEditModal').classList.add('open');
+}
+
+function closeUserEditor() {
+  editingProfileUserId = '';
+  document.getElementById('userEditModal').classList.remove('open');
+}
+
+function saveUserEditor() {
+  if (!editingProfileUserId) return;
+  var name = (document.getElementById('editUserName').value || '').trim();
+  if (!name) {
+    showToast('이름은 필수입니다.', 'error');
+    return;
+  }
+  var payload = {
+    name: name,
+    affiliation: (document.getElementById('editUserAffiliation').value || '').trim(),
+    phone: (document.getElementById('editUserPhone').value || '').trim(),
+    email: (document.getElementById('editUserEmail').value || '').trim()
+  };
+  if (currentUser && currentUser.role === 'admin') {
+    payload.role = document.getElementById('editUserRole').value;
+  }
+  apiFetch('/api/users/' + encodeURIComponent(editingProfileUserId), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  }).then(function(res) {
+    if (!res.success) {
+      showToast(res.error || '저장하지 못했습니다.', 'error');
+      return;
+    }
+    showToast('사용자 정보를 저장했습니다.', 'success');
+    var savedId = editingProfileUserId;
+    closeUserEditor();
+    if (currentUser && currentUser.user_id === savedId && res.user) {
+      currentUser.name = res.user.name;
+      currentUser.affiliation = res.user.affiliation;
+      currentUser.phone = res.user.phone;
+      currentUser.email = res.user.email;
+      currentUser.role = res.user.role;
+      updateTopbarUser();
+      applyUserNav();
+    }
+    if (currentUser && currentUser.role === 'admin') loadUsersList();
+    if (typeof cachedAdminUsers !== 'undefined') cachedAdminUsers = null;
+  }).catch(function(e) {
+    showToast(e.message || '저장하지 못했습니다.', 'error');
   });
 }
 
@@ -3768,8 +3918,17 @@ function renderCaseDetail(data) {
       + ' · 파이프라인 실행 로그</span><button type="button" onclick="event.stopPropagation();toggleCaseLog(\'' + escapeHtml(selectedLogOrder.id) + '\')">접기</button></div>'
       + '<pre class="case-inline-log-body" id="caseInlineLogBody">로그를 불러오는 중...</pre></div>'
     : '';
+  var ownerHtml = '';
+  if (currentUser && currentUser.role === 'admin') {
+    ownerHtml = '<div onclick="event.stopPropagation()" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
+      + '<label for="caseOwnerSelect" style="font-size:.75rem;color:var(--text-muted)">등록자</label>'
+      + '<select id="caseOwnerSelect" style="min-width:180px;font-size:.8rem"></select>'
+      + '<button type="button" class="btn btn-outline btn-sm" onclick="saveCaseOwner(\'' + escapeHtml(c.id) + '\')">변경</button>'
+      + '</div>';
+  }
   document.getElementById('caseDetailContent').innerHTML =
     '<div class="case-detail-head"><div><button class="btn btn-ghost btn-sm" onclick="openLongitudinalCases()">← Case 목록</button></div><div class="case-patient" style="flex:1"><h2>' + escapeHtml(c.patient_name || '-') + '</h2><p>차트번호 ' + escapeHtml(c.chart_number || '-') + ' · ' + (longitudinal ? 'Longitudinal 모니터링 (MRD)' : 'Somatic 분석') + '</p></div>'
+    + ownerHtml
     + (longitudinal ? '<span class="case-readiness ' + readinessView.css + '">' + readinessView.text + '</span>' : '') + '</div>'
     + '<div class="case-progress-rail">' + stageHtml + '</div><div class="reference-grid">'
     + _referenceCard(longitudinal ? 'Baseline (cfDNA / Somatic)' : 'Somatic (cfDNA)', baseline)
@@ -3777,6 +3936,11 @@ function renderCaseDetail(data) {
     + caseLogHtml
     + (longitudinal ? '<div class="followup-section"><div class="followup-head"><div><h3 style="font-size:.95rem">cfDNA Follow-up History</h3><p style="font-size:.72rem;color:var(--text-muted);margin-top:3px">회차별 VAF 추이를 한 Case에서 관리합니다. Follow-up은 최대 3회까지 등록할 수 있습니다.</p></div><div style="display:flex;gap:8px"><button class="btn btn-outline btn-sm" onclick="openCaseTrend(\'' + c.id + '\')">추이 보기</button>' + followupAddButton + '</div></div><div class="followup-timeline">' + followHtml + '</div></div>' : '');
   if (selectedLogOrder) loadCaseInlineLog(selectedLogOrder.id);
+  if (currentUser && currentUser.role === 'admin') {
+    ensureAdminUsers().then(function() {
+      fillOwnerSelect(document.getElementById('caseOwnerSelect'), c.created_by || '');
+    });
+  }
 }
 
 function toggleCaseLog(orderId) {
@@ -6660,6 +6824,7 @@ function loadLog(orderId) {
     var reg = r.order_snapshot || '';
     var meta = '\n\n오더 생성자 (ID): ' + (r.created_by_user_id || '-') + '\n분석 수행자 (ID): ' + (r.analysis_by_user_id || '-') + '\n';
     snap.textContent = reg + meta;
+    showOrderOwnerEditor(orderId, r.owner_user_id || '', r.case_id || '');
     var wasAtBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 50;
     body.textContent = r.logs || '';
     if (wasAtBottom) body.scrollTop = body.scrollHeight;
@@ -6723,9 +6888,110 @@ document.addEventListener('mouseup', function(e) {
   setTimeout(function() { caseLogSelectionActive = false; }, 2000);
 });
 
+var cachedAdminUsers = null;
+var orderOwnerLoadedFor = null;
+
+function ensureAdminUsers() {
+  if (cachedAdminUsers) return Promise.resolve(cachedAdminUsers);
+  return apiFetch('/api/admin/users').then(function(d) {
+    cachedAdminUsers = (d && d.users) || [];
+    return cachedAdminUsers;
+  });
+}
+
+function fillOwnerSelect(select, selectedId) {
+  if (!select) return;
+  var users = cachedAdminUsers || [];
+  var html = users.map(function(u) {
+    var label = u.id + (u.name ? ' (' + u.name + ')' : '') + (u.role === 'admin' ? ' · 관리자' : '');
+    return '<option value="' + escapeHtml(u.id) + '">' + escapeHtml(label) + '</option>';
+  }).join('');
+  if (selectedId && !users.some(function(u) { return u.id === selectedId; })) {
+    html = '<option value="' + escapeHtml(selectedId) + '">' + escapeHtml(selectedId) + '</option>' + html;
+  }
+  select.innerHTML = html;
+  if (selectedId) select.value = selectedId;
+}
+
+function showOrderOwnerEditor(orderId, ownerId, caseId) {
+  var box = document.getElementById('orderOwnerEditor');
+  if (!box) return;
+  if (!currentUser || currentUser.role !== 'admin') {
+    box.style.display = 'none';
+    return;
+  }
+  box.style.display = 'flex';
+  var note = document.getElementById('orderOwnerCaseNote');
+  if (note) note.style.display = caseId ? '' : 'none';
+  if (orderOwnerLoadedFor === orderId) return;
+  orderOwnerLoadedFor = orderId;
+  ensureAdminUsers().then(function() {
+    fillOwnerSelect(document.getElementById('orderOwnerSelect'), ownerId);
+  }).catch(function() {
+    showToast('사용자 목록을 불러오지 못했습니다.', 'error');
+  });
+}
+
+function saveOrderOwner() {
+  if (!selectedLogOrderId) return;
+  var select = document.getElementById('orderOwnerSelect');
+  var userId = select ? select.value : '';
+  if (!userId) {
+    showToast('등록자를 선택하세요.', 'error');
+    return;
+  }
+  if (!confirm('이 오더의 등록자를 변경합니다. 케이스에 속해 있으면 케이스와 포함된 오더가 함께 변경됩니다.')) return;
+  apiFetch('/api/orders/' + encodeURIComponent(selectedLogOrderId) + '/owner', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({user_id: userId})
+  }).then(function(r) {
+    if (!r.success) {
+      showToast(r.error || '등록자를 변경하지 못했습니다.', 'error');
+      return;
+    }
+    showToast(r.case_id ? '케이스와 포함된 오더의 등록자를 변경했습니다.' : '오더 등록자를 변경했습니다.', 'success');
+    orderOwnerLoadedFor = null;
+    loadLog(selectedLogOrderId);
+    loadOrders();
+    refreshCaseDetail();
+  }).catch(function(e) {
+    showToast(e.message || '등록자를 변경하지 못했습니다.', 'error');
+  });
+}
+
+function saveCaseOwner(caseId) {
+  var select = document.getElementById('caseOwnerSelect');
+  var userId = select ? select.value : '';
+  if (!userId) {
+    showToast('등록자를 선택하세요.', 'error');
+    return;
+  }
+  if (!confirm('이 케이스와 포함된 오더의 등록자를 변경합니다.')) return;
+  apiFetch('/api/cases/' + encodeURIComponent(caseId) + '/owner', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({user_id: userId})
+  }).then(function(r) {
+    if (!r.success) {
+      showToast(r.error || '등록자를 변경하지 못했습니다.', 'error');
+      return;
+    }
+    showToast('케이스와 포함된 오더의 등록자를 변경했습니다.', 'success');
+    loadOrders();
+    refreshCaseDetail();
+    if (typeof loadLongitudinalCases === 'function') loadLongitudinalCases();
+  }).catch(function(e) {
+    showToast(e.message || '등록자를 변경하지 못했습니다.', 'error');
+  });
+}
+
 function closeLogPanel() {
   selectedLogOrderId = null;
   selectedLogSample = null;
+  orderOwnerLoadedFor = null;
+  var ownerBox = document.getElementById('orderOwnerEditor');
+  if (ownerBox) ownerBox.style.display = 'none';
   document.getElementById('logPanel').classList.remove('open');
   var ls = document.getElementById('logSnapshot');
   if (ls) ls.textContent = '';
@@ -7626,8 +7892,10 @@ function selectCurrentHostDirectory() {
 
 function loadSettings() {
   loadServices().then(loadServiceDefinitions);
-  loadApiKey();
   var isAdm = currentUser && currentUser.role === 'admin';
+  var keyBox = document.getElementById('apiKeySection');
+  if (keyBox) keyBox.style.display = isAdm ? '' : 'none';
+  if (isAdm) loadApiKey();
   var note = document.getElementById('settingsAdminNote');
   if (note) note.style.display = isAdm ? 'none' : 'block';
   // Per-tab save buttons: show only for admin
