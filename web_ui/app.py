@@ -5061,6 +5061,43 @@ def _qc_source_manifest(qc_dir, sample):
         return {}
 
 
+def _pct_bases_around_median(per_base_path, median, territory):
+    """White Paper coverage bins from a CollectHsMetrics per-base file."""
+    try:
+        median = float(median)
+        territory = float(territory)
+    except (TypeError, ValueError):
+        return None
+    if median <= 0 or territory <= 0 or not os.path.isfile(per_base_path):
+        return None
+    low_2, high_2 = median / 2.0, median * 2.0
+    low_10, high_10 = median / 10.0, median * 10.0
+    floor = 0.2 * median
+    in_2 = in_10 = above = 0
+    with open(per_base_path, "r", errors="replace") as handle:
+        for line in handle:
+            if not line or line.startswith("chrom"):
+                continue
+            parts = line.split("\t")
+            if len(parts) < 4:
+                continue
+            try:
+                coverage = float(parts[3])
+            except ValueError:
+                continue
+            if low_2 <= coverage <= high_2:
+                in_2 += 1
+            if low_10 <= coverage <= high_10:
+                in_10 += 1
+            if coverage >= floor:
+                above += 1
+    return {
+        "pct_bases_2fold": round(in_2 / territory * 100.0, 2),
+        "pct_bases_10fold": round(in_10 / territory * 100.0, 2),
+        "pct_bases_gt_0_2_median": round(above / territory * 100.0, 2),
+    }
+
+
 def _ontarget_summary_counts(result, qc_source):
     """Headline on-target counts and the read total they must be divided by.
 
@@ -5254,6 +5291,7 @@ def api_qc_data(order_id):
             "read_pairs_examined": r0.get("READ_PAIRS_EXAMINED", ""),
             "read_pair_duplicates": r0.get("READ_PAIR_DUPLICATES", ""),
             "read_pair_optical_duplicates": r0.get("READ_PAIR_OPTICAL_DUPLICATES", ""),
+            "unpaired_reads_examined": r0.get("UNPAIRED_READS_EXAMINED", ""),
             "percent_duplication": r0.get("PERCENT_DUPLICATION", ""),
             "estimated_library_size": r0.get("ESTIMATED_LIBRARY_SIZE", ""),
         }
@@ -5306,6 +5344,16 @@ def api_qc_data(order_id):
                 "on_bait_bases": r0.get("ON_BAIT_BASES", ""),
                 "pct_usable_bases_on_target": r0.get("PCT_USABLE_BASES_ON_TARGET", ""),
             }
+
+    hs_umi = result.get("hs_metrics_umi_deduped")
+    if hs_umi:
+        depth_bins = _pct_bases_around_median(
+            os.path.join(qc_dir, f"{sample}_per_base_coverage_umi_deduped.txt"),
+            hs_umi.get("median_target_coverage"),
+            hs_umi.get("target_territory"),
+        )
+        if depth_bins:
+            result["coverage_depth_bins"] = depth_bins
 
     # 7. Mismatch rate
     fp = os.path.join(qc_dir, f"{sample}_mismatch_rate.csv")
@@ -5515,6 +5563,17 @@ def api_qc_data(order_id):
 
 
 @app.route("/api/orders/<order_id>/qc_report.txt")
+def _fmt_throughput(mb):
+    """Show megabases, or gigabases with two decimals from 1000 Mb upward."""
+    try:
+        mb = float(mb)
+    except (TypeError, ValueError):
+        return ""
+    if mb >= 1000:
+        return f"{mb / 1000:.2f} Gb"
+    return f"{mb:,.1f} Mb"
+
+
 def api_qc_report_txt(order_id):
     """Generate a plain-text QC summary report for download."""
     db = get_db()
@@ -5559,15 +5618,15 @@ def api_qc_report_txt(order_id):
         h("QC Key Metrics")
         if "throughput_mb" in qs:
             throughput_label = (
-                "Throughput (Mb, Downsampled)"
+                "Throughput (Downsampled)"
                 if (d.get("subsample_info") or {}).get("enabled") is True
-                else "Throughput (Mb)"
+                else "Throughput"
             )
-            row_kv(throughput_label, f"{qs['throughput_mb']:,.1f}")
+            row_kv(throughput_label, _fmt_throughput(qs["throughput_mb"]))
             original_throughput = (d.get("original_fastq_qc") or {}).get("throughput_mb")
             if original_throughput is not None:
                 approx = "~" if (d.get("original_fastq_qc") or {}).get("bases_estimated") else ""
-                row_kv("Throughput (Mb, Original)", f"{approx}{original_throughput:,.1f}")
+                row_kv("Throughput (Original)", f"{approx}{_fmt_throughput(original_throughput)}")
         if "mapped_pct"          in qs: row_kv("Alignment Rate (%)",                    f"{qs['mapped_pct']:.2f}%")
         if "selected_bases_pct"  in qs: row_kv("On-Target % (Capture ±250bp)",         f"{qs['selected_bases_pct']:.2f}%")
         if "ontarget_pct"        in qs: row_kv("On-Target Reads (%, Capture)",          f"{qs['ontarget_pct']:.2f}%")
@@ -5613,7 +5672,7 @@ def api_qc_report_txt(order_id):
             row_kv("Original total reads", f"{original_qc['total_reads']:,}")
         if original_qc.get("throughput_mb") is not None:
             approx = "~" if original_qc.get("bases_estimated") else ""
-            row_kv("Original throughput (Mb)", f"{approx}{original_qc['throughput_mb']:,.1f}")
+            row_kv("Original throughput", f"{approx}{_fmt_throughput(original_qc['throughput_mb'])}")
 
     # fastp
     fp = d.get("fastp")

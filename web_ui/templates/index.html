@@ -70,7 +70,7 @@ tbody tr:hover{background:#F8FAFC}
 .breadcrumb{display:flex;align-items:center;gap:8px;font-size:.9rem;color:var(--text-light)}
 .breadcrumb .crumb-active{color:var(--text);font-weight:600}
 .topbar-right{display:flex;align-items:center;gap:12px}
-.topbar-time{font-size:.8rem;color:var(--text-muted)}
+.topbar-time{font-size:.8rem;color:var(--text-muted);font-family:var(--mono);font-variant-numeric:tabular-nums;display:inline-block;width:30ch;text-align:right;white-space:nowrap;flex-shrink:0}
 .content{flex:1;overflow-y:auto;padding:24px 28px}
 
 /* ===== PAGE VISIBILITY ===== */
@@ -556,6 +556,11 @@ tbody tr:hover{background:#F8FAFC}
 .qc-kpi.warn .kpi-value{color:var(--yellow)}
 .qc-kpi.bad .kpi-value{color:var(--red)}
 .qc-kpi.neutral .kpi-value{color:var(--primary)}
+.qc-tip{cursor:help;border-bottom:1px dotted currentColor}
+.qc-tip-box{display:none;position:fixed;z-index:500;width:380px;background:#0f172a;color:#f8fafc;padding:8px 10px;border-radius:8px;font-size:12px;font-weight:400;line-height:1.45;letter-spacing:0;text-transform:none;text-align:left;white-space:normal;box-shadow:0 8px 24px rgba(15,23,42,.28);pointer-events:none}
+.qc-tip.show .qc-tip-box{display:block}
+.qc-tip-k{display:block;margin-top:6px;font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#94a3b8}
+.qc-tip-k:first-child{margin-top:0}
 
 /* tabs */
 .qc-tabs{display:flex;border-bottom:1px solid var(--border);padding:0 24px;gap:0;flex-shrink:0;overflow-x:auto}
@@ -5241,12 +5246,240 @@ function closeQC() {
   qcData = null;
 }
 
-/** Build 15-line QC summary matching the QC Report overview (6 key metrics + 9 KPI cards). */
-function buildQcSummaryLines(d) {
-  var hs = d.hs_metrics_umi_deduped || d.hs_metrics_aligned || {};
+function escHtml(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function qcTipHtml(text, tip) {
+  if (!tip) return escHtml(text);
+  return '<span class="qc-tip">' + escHtml(text)
+    + '<span class="qc-tip-box"><span class="qc-tip-k">출처</span>' + escHtml(tip.bam)
+    + '<span class="qc-tip-k">계산</span>' + escHtml(tip.formula) + '</span></span>';
+}
+
+function qcCard(cls, label, value, sub, tip) {
+  return '<div class="qc-kpi ' + cls + '"><div class="kpi-label">' + qcTipHtml(label, tip) + '</div>'
+    + '<div class="kpi-value">' + value + '</div>'
+    + (sub ? '<div class="kpi-sub">' + sub + '</div>' : '') + '</div>';
+}
+
+function qcNum(v) {
+  var n = parseFloat(v);
+  return isNaN(n) ? null : n;
+}
+
+function qcPctText(fraction) {
+  return fraction == null ? '—' : (fraction * 100).toFixed(2) + '%';
+}
+
+function fmtThroughput(mb) {
+  var n = parseFloat(mb);
+  if (isNaN(n)) return '—';
+  if (n >= 1000) return (n / 1000).toFixed(2) + ' Gb';
+  return n.toFixed(1) + ' Mb';
+}
+
+function bindQcTips() {
+  var root = document.getElementById('qcSummary');
+  if (!root || root._qcTipBound) return;
+  root._qcTipBound = true;
+  root.addEventListener('mouseover', function(ev) {
+    var tip = ev.target.closest && ev.target.closest('.qc-tip');
+    if (!tip || !root.contains(tip)) return;
+    var box = tip.querySelector('.qc-tip-box');
+    if (!box) return;
+    tip.classList.add('show');
+    var r = tip.getBoundingClientRect();
+    var width = Math.min(380, window.innerWidth - 16);
+    box.style.width = width + 'px';
+    box.style.left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8)) + 'px';
+    var top = r.bottom + 8;
+    box.style.top = top + 'px';
+    if (top + box.offsetHeight > window.innerHeight - 8) {
+      box.style.top = Math.max(8, r.top - box.offsetHeight - 8) + 'px';
+    }
+  });
+  root.addEventListener('mouseout', function(ev) {
+    var tip = ev.target.closest && ev.target.closest('.qc-tip');
+    if (!tip || tip.contains(ev.relatedTarget)) return;
+    tip.classList.remove('show');
+  });
+}
+
+function qcOverviewModel(d) {
+  var hsU = d.hs_metrics_umi_deduped || null;
+  var hsA = d.hs_metrics_aligned || null;
+  var hs = hsU || hsA || {};
+  var depthBam = hsU ? 'UMI consensus BAM' : '1차 정렬 BAM';
+  var dup = d.duplicates || {};
   var fastp = d.fastp || {};
-  var ins = d.insert_size_umi_deduped || d.insert_size_aligned || {};
+  var insU = d.insert_size_umi_deduped || null;
+  var ins = insU || d.insert_size_aligned || {};
+  var insBam = insU ? 'UMI consensus BAM' : (d.insert_size_aligned ? '1차 정렬 BAM' : '출처 없음');
+  var aln = d.alignment_aligned || {};
+  var alnU = d.alignment_umi_deduped || {};
   var qs = d.qc_summary || {};
+  var bins = d.coverage_depth_bins || {};
+  var originalQc = d.original_fastq_qc || {};
+  var finalOnly = qs.ontarget_source === 'umi_deduped';
+  var readBam = finalOnly ? 'UMI consensus BAM' : '1차 정렬 BAM';
+  var key = [];
+  if (Object.keys(qs).length) {
+    key.push({
+      label: 'Throughput' + (d.subsample_info && d.subsample_info.enabled === true ? ' — Downsampled' : ''),
+      value: qs.throughput_mb != null ? fmtThroughput(qs.throughput_mb) : '—',
+      note: originalQc.throughput_mb != null
+        ? 'Original: ' + (originalQc.bases_estimated ? '≈' : '') + fmtThroughput(originalQc.throughput_mb) : '',
+      tip: { bam: 'FASTQ', formula: '분자 = fastp 필터 전 FASTQ의 총 염기 수. 분모 = 1,000,000. 1000 Mb 미만은 Mb, 그 이상은 Gb로 소수점 둘째 자리까지 표시' }
+    });
+    key.push({
+      label: 'Alignment Rate (%)',
+      value: qs.mapped_pct != null ? qs.mapped_pct.toFixed(2) + '%' : '—',
+      tip: { bam: '1차 정렬 BAM, 분모는 FASTQ', formula: '분자 = 시퀀서 필터를 통과하고 reference에 정렬된 read 수 (PF_READS_ALIGNED). 분모 = fastp에 들어간 FASTQ read 수. × 100' }
+    });
+    key.push({
+      label: 'On-Target % (Capture ±250bp)',
+      value: qs.selected_bases_pct != null ? qs.selected_bases_pct.toFixed(2) + '%' : '—',
+      tip: { bam: depthBam, formula: '분자 = capture 구간 안 또는 바깥 250bp에 놓인 정렬 염기 수. 분모 = 정렬된 전체 염기 수 (PF_BASES_ALIGNED). × 100' }
+    });
+    key.push({
+      label: 'On-Target Coverage (x)',
+      value: qs.ontarget_coverage_x != null ? fmtNum(qs.ontarget_coverage_x, 1) + 'x' : '—',
+      tip: { bam: depthBam, formula: '분자 = capture 구간에 정렬된 염기 수의 합 (ON_TARGET_BASES). 분모 = capture interval이 덮는 염기 수 (TARGET_TERRITORY)' }
+    });
+    key.push({
+      label: 'Coverage Uniformity (≥100x)',
+      value: qs.uniformity_100x != null ? qs.uniformity_100x.toFixed(2) + '%' : '—',
+      tip: { bam: depthBam, formula: '분자 = capture 구간에서 depth가 100 이상인 염기 수. 분모 = capture 구간 전체 염기 수 (TARGET_TERRITORY). × 100' }
+    });
+    key.push({
+      label: 'Duplication (%)',
+      value: qs.duplicated_pct != null ? qs.duplicated_pct.toFixed(2) + '%' : '—',
+      tip: { bam: '1차 정렬 BAM', formula: '분자 = 중복으로 판정된 read 수. 분모 = 1차 정렬 BAM에서 검사한 read 수. MarkDuplicates가 이 비율을 PERCENT_DUPLICATION으로 기록' }
+    });
+  }
+
+  var cards = [];
+  function add(cls, label, value, sub, tip) {
+    cards.push({ cls: cls, label: label, value: value, sub: sub || '', tip: tip });
+  }
+  var meanCov = qcNum(hs.mean_target_coverage);
+  add(kpiClass(meanCov, 500, 100, true), 'Mean Target Depth',
+    meanCov == null ? '—' : fmtNum(meanCov, 1) + 'x',
+    'Median: ' + fmtNum(hs.median_target_coverage, 0) + 'x',
+    { bam: depthBam, formula: '분자 = capture 구간에 쌓인 정렬 염기 수의 합 (ON_TARGET_BASES). 분모 = capture 구간 길이 (TARGET_TERRITORY). Median은 염기별 depth의 중앙값' });
+  var dupPct = qcNum(dup.percent_duplication);
+  add(kpiClass(dupPct, 0.10, 0.30, false), 'Duplication Rate', fmtPct(dup.percent_duplication),
+    'Optical dups: ' + fmtNum(dup.read_pair_optical_duplicates),
+    { bam: '1차 정렬 BAM', formula: '분자 = 중복으로 판정된 read 수. 분모 = 1차 정렬 BAM에서 검사한 read 수. MarkDuplicates가 이 비율을 PERCENT_DUPLICATION으로 기록' });
+  var selectedBasesPct = qs.selected_bases_pct != null ? qs.selected_bases_pct / 100 : qcNum(hs.pct_selected_bases);
+  add(selectedBasesPct != null ? kpiClass(selectedBasesPct, 0.80, 0.60, true) : 'neutral',
+    'On-Target Reads % (Capture ±250bp)',
+    selectedBasesPct != null ? (selectedBasesPct * 100).toFixed(2) + '%' : '—',
+    'PCT_SELECTED_BASES (bait 근방 ±250bp 염기 비율)',
+    { bam: depthBam, formula: '분자 = capture 구간 안 또는 바깥 250bp에 놓인 정렬 염기 수. 분모 = 정렬된 전체 염기 수 (PF_BASES_ALIGNED). × 100' });
+  var onTargetCapturePct = qs.ontarget_pct != null ? qs.ontarget_pct / 100 : null;
+  add(onTargetCapturePct != null ? kpiClass(onTargetCapturePct, 0.70, 0.50, true) : 'neutral',
+    'On-Target Reads % (Capture)',
+    onTargetCapturePct != null ? (onTargetCapturePct * 100).toFixed(2) + '%' : '—',
+    finalOnly ? 'UMI consensus BAM 기준' : '중복 제거 전. capture BED 기준',
+    { bam: readBam, formula: '분자 = capture 구간과 1bp 이상 겹친 read 수. 분모 = 그 BAM의 전체 read 수. × 100' });
+  var onTargetPrimaryPct = qs.ontarget_primary_pct != null ? qs.ontarget_primary_pct / 100 : null;
+  add(onTargetPrimaryPct != null ? kpiClass(onTargetPrimaryPct, 0.60, 0.40, true) : 'neutral',
+    'On-Target Reads % (Primary)',
+    onTargetPrimaryPct != null ? (onTargetPrimaryPct * 100).toFixed(2) + '%' : '—',
+    finalOnly ? 'UMI consensus BAM 기준' : '중복 제거 전. primary BED 기준',
+    { bam: readBam, formula: '분자 = primary 구간과 1bp 이상 겹친 read 수. 분모 = 그 BAM의 전체 read 수. × 100' });
+  add(kpiClass(qcNum(hs.pct_usable_bases_on_target), 0.30, 0.15, true), 'On-Target Rate (Bases)',
+    fmtPct(hs.pct_usable_bases_on_target),
+    'PCT_USABLE_BASES_ON_TARGET (capture BED 기준 염기)',
+    { bam: depthBam, formula: '분자 = capture 구간 위에 놓인 염기 수 (ON_TARGET_BASES). 분모 = 필터를 통과한 전체 염기 수 (PF_BASES, 정렬되지 않은 염기 포함). × 100' });
+  add(kpiClass(qcNum(fastp.after_q30_rate), 0.90, 0.80, true), 'Q30 (After Trim)',
+    fmtPct(fastp.after_q30_rate), 'Q20: ' + fmtPct(fastp.after_q20_rate),
+    { bam: 'FASTQ', formula: '분자 = 필터 후 Q30 이상인 염기 수. 분모 = 필터 후 FASTQ 전체 염기 수. Q20도 같은 방식' });
+  add('neutral', 'Total Reads (Raw' + (d.subsample_info && d.subsample_info.enabled === true ? ', Downsampled' : '') + ')',
+    fmtNum(fastp.before_total_reads),
+    'After trim: ' + fmtNum(fastp.after_total_reads)
+      + (originalQc.total_reads != null ? '<br>Original: ' + fmtNum(originalQc.total_reads) : ''),
+    { bam: 'FASTQ', formula: '필터 전 FASTQ의 R1 read 수 + R2 read 수. 비율이 아니라 read 개수' });
+  var mappedPct = qs.mapped_pct != null ? qs.mapped_pct / 100
+    : qcNum((d.alignment_umi_deduped || d.alignment_aligned || {}).pct_pf_reads_aligned);
+  add(kpiClass(mappedPct, 0.90, 0.80, true), 'Alignment Rate',
+    mappedPct == null ? '—' : (mappedPct * 100).toFixed(2) + '%',
+    qs.mapped_pct != null ? 'vs raw reads' : 'vs trimmed reads',
+    { bam: qs.mapped_pct != null ? '1차 정렬 BAM' : depthBam,
+      formula: qs.mapped_pct != null
+        ? '분자 = 시퀀서 필터를 통과하고 reference에 정렬된 read 수 (PF_READS_ALIGNED). 분모 = fastp에 들어간 FASTQ read 수. × 100'
+        : '분자 = 그 BAM 안에서 reference에 정렬된 read 수. 분모 = 그 BAM의 필터 통과 read 수. × 100' });
+  var medIns = qcNum(ins.median_insert_size);
+  add('neutral', 'Insert Size (Median)',
+    medIns == null ? '—' : fmtNum(medIns, 0) + ' bp',
+    'Mean: ' + fmtNum(ins.mean_insert_size, 1) + ' bp · SD: ' + fmtNum(ins.standard_deviation, 1),
+    { bam: insBam, formula: '짝을 이룬 두 read 사이 거리(bp). Median은 중앙값, Mean은 평균, SD는 표준편차. 비율이 아님' });
+  var fold80 = qcNum(hs.fold_80_base_penalty);
+  add(kpiClass(fold80, 1.5, 2.5, false), 'Uniformity (Fold-80)', fmtNum(fold80, 2),
+    'Lower is more uniform',
+    { bam: depthBam, formula: '평균 depth의 80%에 도달하지 못한 염기까지 맞추려면 데이터를 몇 배 더 읽어야 하는지. 1에 가까울수록 균일' });
+
+  var beforeReads = qcNum(fastp.before_total_reads);
+  var afterReads = qcNum(fastp.after_total_reads);
+  if (beforeReads && afterReads != null) {
+    add('neutral', 'Reads After Filtering', qcPctText(afterReads / beforeReads),
+      fmtNum(afterReads) + ' / ' + fmtNum(beforeReads),
+      { bam: 'FASTQ', formula: '분자 = 품질·어댑터 필터를 통과한 FASTQ read 수. 분모 = 필터 전 FASTQ read 수. × 100' });
+  }
+  var pfBefore = qcNum(aln.pf_reads_aligned);
+  var pfAfter = qcNum(alnU.pf_reads_aligned);
+  if (pfBefore && pfAfter != null) {
+    add('neutral', 'Total Duplicate Rate', qcPctText((pfBefore - pfAfter) / pfBefore),
+      fmtNum(pfBefore) + ' → ' + fmtNum(pfAfter),
+      { bam: '1차 정렬 BAM과 UMI consensus BAM',
+        formula: '분자 = 1차 정렬 BAM의 정렬 read 수 − consensus BAM의 정렬 read 수. 분모 = 1차 정렬 BAM의 정렬 read 수. 정렬 read는 시퀀서 필터를 통과하고 reference에 붙은 read (PF_READS_ALIGNED). × 100' });
+  }
+  var optical = qcNum(dup.read_pair_optical_duplicates);
+  var pairs = qcNum(dup.read_pairs_examined);
+  var unpaired = qcNum(dup.unpaired_reads_examined) || 0;
+  if (optical != null && pairs != null && (pairs * 2 + unpaired) > 0) {
+    add('neutral', 'Optical Duplicate Rate', qcPctText((optical * 2) / (pairs * 2 + unpaired)),
+      'Optical pairs: ' + fmtNum(optical),
+      { bam: '1차 정렬 BAM',
+        formula: '분자 = optical duplicate로 판정된 read 수 (pair 수 × 2). 분모 = 1차 정렬 BAM에서 검사한 read 수. × 100' });
+  }
+  var otAfterNum = d.ontarget_umi_deduped_capture != null ? d.ontarget_umi_deduped_capture : d.ontarget_umi_deduped;
+  if (!finalOnly && otAfterNum != null && pfAfter) {
+    add('neutral', 'On-Target Reads % (After Dedup)', qcPctText(Number(otAfterNum) / pfAfter),
+      fmtNum(otAfterNum) + ' / ' + fmtNum(pfAfter),
+      { bam: 'UMI consensus BAM',
+        formula: '분자 = capture 구간과 1bp 이상 겹친 consensus read 수. 분모 = consensus BAM에서 reference에 정렬된 read 수 (PF_READS_ALIGNED). × 100' });
+  }
+  if (hsU && hsA && qcNum(hsA.mean_target_coverage) != null) {
+    add('neutral', 'Mean Target Coverage (Before Dedup)',
+      fmtNum(hsA.mean_target_coverage, 1) + 'x',
+      'Median: ' + fmtNum(hsA.median_target_coverage, 0) + 'x',
+      { bam: '1차 정렬 BAM', formula: '분자 = capture 구간에 쌓인 정렬 염기 수의 합 (ON_TARGET_BASES). 분모 = capture 구간 길이 (TARGET_TERRITORY)' });
+  }
+  if (qcNum(hs.fold_enrichment) != null) {
+    add('neutral', 'Fold Enrichment', fmtNum(hs.fold_enrichment, 1), '',
+      { bam: depthBam, formula: '분자 = 정렬 염기 중 capture 구간에 떨어진 비율. 분모 = 유전체 길이 중 capture 구간이 차지하는 비율' });
+  }
+  if (bins.pct_bases_2fold != null) {
+    add('neutral', 'Bases in 2-fold Range', Number(bins.pct_bases_2fold).toFixed(2) + '%', '',
+      { bam: 'UMI consensus BAM', formula: '분자 = depth가 중앙값의 1/2 이상, 2배 이하인 염기 수. 분모 = capture 구간 전체 염기 수 (TARGET_TERRITORY). × 100' });
+  }
+  if (bins.pct_bases_10fold != null) {
+    add('neutral', 'Bases in 10-fold Range', Number(bins.pct_bases_10fold).toFixed(2) + '%', '',
+      { bam: 'UMI consensus BAM', formula: '분자 = depth가 중앙값의 1/10 이상, 10배 이하인 염기 수. 분모 = capture 구간 전체 염기 수 (TARGET_TERRITORY). × 100' });
+  }
+  if (bins.pct_bases_gt_0_2_median != null) {
+    add('neutral', 'Bases > 0.2× Median Depth', Number(bins.pct_bases_gt_0_2_median).toFixed(2) + '%', '',
+      { bam: 'UMI consensus BAM', formula: '분자 = depth가 중앙값의 0.2배 이상인 염기 수. 분모 = capture 구간 전체 염기 수 (TARGET_TERRITORY). × 100' });
+  }
+  return { key: key, cards: cards };
+}
+
+/** QC summary lines for download. Values match the on-screen cards. */
+function buildQcSummaryLines(d) {
   var si = d.subsample_info || {};
   var originalQc = d.original_fastq_qc || {};
   var downsampleStatus = si.enabled === true ? 'Applied'
@@ -5259,56 +5492,15 @@ function buildQcSummaryLines(d) {
     'Downsampling retained: ' + (si.retained_pct != null ? si.retained_pct.toFixed(2) + '%' : '—'),
     'Downsampling reduced: ' + (si.reduced_pct != null ? si.reduced_pct.toFixed(2) + '%' : '—'),
     'Original Throughput: ' + (originalQc.throughput_mb != null
-      ? (originalQc.bases_estimated ? '≈' : '') + fmtNum(originalQc.throughput_mb, 1) + ' Mb' : '—'),
+      ? (originalQc.bases_estimated ? '≈' : '') + fmtThroughput(originalQc.throughput_mb) : '—'),
     'Original Total Reads: ' + (originalQc.total_reads != null ? fmtNum(originalQc.total_reads) : '—')
   ];
 
-  var top6 = [
-    ['Throughput (Mb)',
-      qs.throughput_mb != null ? fmtNum(qs.throughput_mb, 1) + ' Mb' : '—'],
-    ['Alignment Rate (%)',
-      qs.mapped_pct != null ? qs.mapped_pct.toFixed(2) + '%' : '—'],
-    ['On-Target % (Capture ±250bp)',
-      qs.selected_bases_pct != null ? qs.selected_bases_pct.toFixed(2) + '%' : '—'],
-    ['On-Target Coverage (x)',
-      qs.ontarget_coverage_x != null ? qs.ontarget_coverage_x.toFixed(1) + 'x' : '—'],
-    ['Coverage Uniformity (≥100x)',
-      qs.uniformity_100x != null ? qs.uniformity_100x.toFixed(2) + '%' : '—'],
-    ['Duplication (%)',
-      qs.duplicated_pct != null ? qs.duplicated_pct.toFixed(2) + '%' : '—'],
-  ];
-
-  var onTargetCapturePct = (qs.ontarget_pct != null) ? qs.ontarget_pct / 100 : null;
-  var onTargetPrimaryPct = (qs.ontarget_primary_pct != null) ? qs.ontarget_primary_pct / 100 : null;
-  var mappedPct = (qs.mapped_pct != null) ? qs.mapped_pct / 100 : parseFloat(
-    (d.alignment_umi_deduped || d.alignment_aligned || {}).pct_pf_reads_aligned
-  );
-  var meanCov = parseFloat(hs.mean_target_coverage);
-  var medIns = parseFloat(ins.median_insert_size);
-  var fold80 = parseFloat(hs.fold_80_base_penalty);
-
-  // 11 KPI cards minus Duplication Rate / On-Target ±250bp (already in Key Metrics)
-  var cards9 = [
-    ['Mean Target Depth',
-      !isNaN(meanCov) ? fmtNum(meanCov, 1) + 'x' : '—'],
-    ['On-Target Reads % (Capture)',
-      onTargetCapturePct != null ? (onTargetCapturePct * 100).toFixed(2) + '%' : '—'],
-    ['On-Target Reads % (Primary)',
-      onTargetPrimaryPct != null ? (onTargetPrimaryPct * 100).toFixed(2) + '%' : '—'],
-    ['On-Target Rate (Bases)', fmtPct(hs.pct_usable_bases_on_target)],
-    ['Q30 (After Trim)', fmtPct(fastp.after_q30_rate)],
-    ['Total Reads (Raw)', fmtNum(fastp.before_total_reads)],
-    ['Alignment Rate',
-      !isNaN(mappedPct) ? (mappedPct * 100).toFixed(2) + '%' : '—'],
-    ['Insert Size (Median)',
-      !isNaN(medIns) ? fmtNum(medIns, 0) + ' bp' : '—'],
-    ['Uniformity (Fold-80)',
-      !isNaN(fold80) ? fmtNum(fold80, 2) : '—'],
-  ];
-
-  return provenance.concat(top6.concat(cards9).map(function(pair) {
-    return pair[0] + ': ' + pair[1];
-  }));
+  var model = qcOverviewModel(d);
+  var lines = provenance.slice();
+  model.key.forEach(function(item) { lines.push(item.label + ': ' + item.value); });
+  model.cards.forEach(function(item) { lines.push(item.label + ': ' + item.value); });
+  return lines;
 }
 
 function downloadQcSummary() {
@@ -5337,11 +5529,21 @@ function downloadQcSummary() {
 function fmtNum(v, decimals) {
   var n = parseFloat(v);
   if (isNaN(n)) return '-';
-  if (decimals !== undefined) return n.toFixed(decimals);
+  if (decimals !== undefined) return groupThousands(n.toFixed(decimals));
   if (n >= 1e9) return (n / 1e9).toFixed(1) + 'G';
   if (n >= 1e6) return (n / 1e6).toFixed(1) + 'M';
   if (n >= 1e3) return (n / 1e3).toFixed(1) + 'K';
-  return n.toFixed(n % 1 === 0 ? 0 : 2);
+  return groupThousands(n.toFixed(n % 1 === 0 ? 0 : 2));
+}
+
+function groupThousands(text) {
+  var neg = text.charAt(0) === '-';
+  if (neg) text = text.slice(1);
+  var parts = text.split('.');
+  if (parts[0].length >= 4) {
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+  return (neg ? '-' : '') + parts.join('.');
 }
 
 function fmtPct(v) {
@@ -5413,121 +5615,34 @@ function renderQCSummary(d) {
       + '</div></div>';
   }
 
-  var hs = d.hs_metrics_umi_deduped || d.hs_metrics_aligned || {};
-  var dup = d.duplicates || {};
-  var fastp = d.fastp || {};
-  var ins = d.insert_size_umi_deduped || d.insert_size_aligned || {};
-  var aln = d.alignment_umi_deduped || d.alignment_aligned || {};
-  var qs = d.qc_summary || {};
-  var originalQc = d.original_fastq_qc || {};
+  var model = qcOverviewModel(d);
 
-  // ── Key Metrics Summary Table (6 항목) ──────────────────────────────────
-  if (Object.keys(qs).length > 0) {
-    var smRows = [
-      { label: 'Throughput (Mb)' + (d.subsample_info && d.subsample_info.enabled === true ? ' — Downsampled' : ''),
-        val: qs.throughput_mb != null ? fmtNum(qs.throughput_mb, 1) + ' Mb' : '—',
-        original: originalQc.throughput_mb != null ? 'Original: '
-          + (originalQc.bases_estimated ? '≈' : '') + fmtNum(originalQc.throughput_mb, 1) + ' Mb' : '' },
-      { label: 'Alignment Rate (%)',                 val: qs.mapped_pct          != null ? qs.mapped_pct.toFixed(2) + '%'             : '—' },
-      { label: 'On-Target % (Capture ±250bp)',       val: qs.selected_bases_pct  != null ? qs.selected_bases_pct.toFixed(2) + '%'     : '—' },
-      { label: 'On-Target Coverage (x)',             val: qs.ontarget_coverage_x != null ? qs.ontarget_coverage_x.toFixed(1) + 'x'   : '—' },
-      { label: 'Coverage Uniformity (≥100x)',        val: qs.uniformity_100x     != null ? qs.uniformity_100x.toFixed(2) + '%'       : '—' },
-      { label: 'Duplication (%)',                    val: qs.duplicated_pct      != null ? qs.duplicated_pct.toFixed(2) + '%'        : '—' },
-    ];
+  // ── Key Metrics Summary Table ──────────────────────────────────────────
+  if (model.key.length) {
     html += '<div style="grid-column:1/-1;margin-bottom:4px">'
       + '<table style="width:100%;border-collapse:collapse;font-size:.82rem">'
       + '<thead><tr><th colspan="2" style="text-align:left;padding:6px 10px 4px;font-size:.7rem;font-weight:700;'
       + 'color:var(--text-light);text-transform:uppercase;letter-spacing:.05em;border-bottom:1px solid var(--border)">Key Metrics</th></tr></thead>'
       + '<tbody>';
-    smRows.forEach(function(r) {
+    model.key.forEach(function(r) {
       html += '<tr>'
-        + '<td style="padding:4px 10px;color:var(--text-muted);width:55%">' + r.label + '</td>'
-        + '<td style="padding:4px 10px;font-weight:600;color:var(--text-primary);text-align:right">' + r.val
-        + (r.original ? '<div style="font-size:.7rem;font-weight:400;color:var(--text-muted);margin-top:2px">' + r.original + '</div>' : '')
-        + '</td>'
-        + '</tr>';
+        + '<td style="padding:4px 10px;color:var(--text-muted);width:55%">' + qcTipHtml(r.label, r.tip) + '</td>'
+        + '<td style="padding:4px 10px;font-weight:600;color:var(--text-primary);text-align:right">' + r.value
+        + (r.note ? '<div style="font-size:.7rem;font-weight:400;color:var(--text-muted);margin-top:2px">' + r.note + '</div>' : '')
+        + '</td></tr>';
     });
     html += '</tbody></table></div>';
   }
 
-  var meanCov = parseFloat(hs.mean_target_coverage);
-  html += '<div class="qc-kpi ' + kpiClass(meanCov, 500, 100, true) + '">'
-    + '<div class="kpi-label">Mean Target Depth</div>'
-    + '<div class="kpi-value">' + fmtNum(meanCov, 1) + 'x</div>'
-    + '<div class="kpi-sub">Median: ' + fmtNum(hs.median_target_coverage, 0) + 'x</div></div>';
+  model.cards.forEach(function(card) {
+    html += qcCard(card.cls, card.label, card.value, card.sub, card.tip);
+  });
 
-  var dupPct = parseFloat(dup.percent_duplication);
-  html += '<div class="qc-kpi ' + kpiClass(dupPct, 0.10, 0.30, false) + '">'
-    + '<div class="kpi-label">Duplication Rate</div>'
-    + '<div class="kpi-value">' + fmtPct(dup.percent_duplication) + '</div>'
-    + '<div class="kpi-sub">Optical dups: ' + fmtNum(dup.read_pair_optical_duplicates) + '</div></div>';
 
-  // On-Target — Bases, Capture ±250bp (PCT_SELECTED_BASES from HsMetrics)
-  var selectedBasesPct = (qs.selected_bases_pct != null) ? qs.selected_bases_pct / 100 : parseFloat(hs.pct_selected_bases) || null;
-  html += '<div class="qc-kpi ' + (selectedBasesPct != null ? kpiClass(selectedBasesPct, 0.80, 0.60, true) : 'neutral') + '">'
-    + '<div class="kpi-label">On-Target Reads % (Capture ±250bp)</div>'
-    + '<div class="kpi-value">' + (selectedBasesPct != null ? (selectedBasesPct * 100).toFixed(2) + '%' : '—') + '</div>'
-    + '<div class="kpi-sub">PCT_SELECTED_BASES (bait 근방 ±250bp 염기 비율)</div></div>';
 
-  // On-Target Rate — Reads, Capture BED (broad, experiment success)
-  var onTargetCapturePct = (qs.ontarget_pct != null) ? qs.ontarget_pct / 100 : null;
-  html += '<div class="qc-kpi ' + (onTargetCapturePct != null ? kpiClass(onTargetCapturePct, 0.70, 0.50, true) : 'neutral') + '">'
-    + '<div class="kpi-label">On-Target Reads % (Capture)</div>'
-    + '<div class="kpi-value">' + (onTargetCapturePct != null ? (onTargetCapturePct * 100).toFixed(2) + '%' : '—') + '</div>'
-    + '<div class="kpi-sub">' + (qs.ontarget_source === 'umi_deduped'
-      ? '최종 BAM 기준 (1차 BAM 없음, 기존 Aligned 값은 유지)'
-      : '실험 포획 효율 (capture BED 기준)') + '</div></div>';
-
-  // On-Target Rate — Reads, Primary BED (narrow, analytical coverage)
-  var onTargetPrimaryPct = (qs.ontarget_primary_pct != null) ? qs.ontarget_primary_pct / 100 : null;
-  html += '<div class="qc-kpi ' + (onTargetPrimaryPct != null ? kpiClass(onTargetPrimaryPct, 0.60, 0.40, true) : 'neutral') + '">'
-    + '<div class="kpi-label">On-Target Reads % (Primary)</div>'
-    + '<div class="kpi-value">' + (onTargetPrimaryPct != null ? (onTargetPrimaryPct * 100).toFixed(2) + '%' : '—') + '</div>'
-    + '<div class="kpi-sub">' + (qs.ontarget_source === 'umi_deduped'
-      ? '최종 BAM 기준 (1차 BAM 없음, 기존 Aligned 값은 유지)'
-      : '분석 타겟 커버 (primary BED 기준)') + '</div></div>';
-
-  // On-Target Rate — Bases from HsMetrics (PCT_USABLE_BASES_ON_TARGET, capture target)
-  var onTargetBasesPct = parseFloat(hs.pct_usable_bases_on_target);
-  html += '<div class="qc-kpi ' + kpiClass(onTargetBasesPct, 0.30, 0.15, true) + '">'
-    + '<div class="kpi-label">On-Target Rate (Bases)</div>'
-    + '<div class="kpi-value">' + fmtPct(hs.pct_usable_bases_on_target) + '</div>'
-    + '<div class="kpi-sub">PCT_USABLE_BASES_ON_TARGET (capture BED 기준 염기)</div></div>';
-
-  var q30 = parseFloat(fastp.after_q30_rate);
-  html += '<div class="qc-kpi ' + kpiClass(q30, 0.90, 0.80, true) + '">'
-    + '<div class="kpi-label">Q30 (After Trim)</div>'
-    + '<div class="kpi-value">' + fmtPct(fastp.after_q30_rate) + '</div>'
-    + '<div class="kpi-sub">Q20: ' + fmtPct(fastp.after_q20_rate) + '</div></div>';
-
-  html += '<div class="qc-kpi neutral">'
-    + '<div class="kpi-label">Total Reads (Raw' + (d.subsample_info && d.subsample_info.enabled === true ? ', Downsampled' : '') + ')</div>'
-    + '<div class="kpi-value">' + fmtNum(fastp.before_total_reads) + '</div>'
-    + '<div class="kpi-sub">After trim: ' + fmtNum(fastp.after_total_reads)
-    + (originalQc.total_reads != null ? '<br>Original: ' + fmtNum(originalQc.total_reads) : '')
-    + '</div></div>';
-
-  // Mapped % — use true rate (raw reads vs aligned) from qc_summary; fall back to Picard value
-  var mappedPct = (qs.mapped_pct != null) ? qs.mapped_pct / 100 : parseFloat(aln.pct_pf_reads_aligned);
-  var mappedSub = (qs.mapped_pct != null) ? 'vs raw reads' : 'vs trimmed reads';
-  html += '<div class="qc-kpi ' + kpiClass(mappedPct, 0.90, 0.80, true) + '">'
-    + '<div class="kpi-label">Alignment Rate</div>'
-    + '<div class="kpi-value">' + (isNaN(mappedPct) ? '—' : (mappedPct * 100).toFixed(2) + '%') + '</div>'
-    + '<div class="kpi-sub">' + mappedSub + '</div></div>';
-
-  var medIns = parseFloat(ins.median_insert_size);
-  html += '<div class="qc-kpi neutral">'
-    + '<div class="kpi-label">Insert Size (Median)</div>'
-    + '<div class="kpi-value">' + fmtNum(medIns, 0) + ' bp</div>'
-    + '<div class="kpi-sub">SD: ' + fmtNum(ins.standard_deviation, 1) + '</div></div>';
-
-  var fold80 = parseFloat(hs.fold_80_base_penalty);
-  html += '<div class="qc-kpi ' + kpiClass(fold80, 1.5, 2.5, false) + '">'
-    + '<div class="kpi-label">Uniformity (Fold-80)</div>'
-    + '<div class="kpi-value">' + fmtNum(fold80, 2) + '</div>'
-    + '<div class="kpi-sub">Lower is more uniform</div></div>';
 
   document.getElementById('qcSummary').innerHTML = html;
+  bindQcTips();
 }
 
 function renderQCTabs(d) {
@@ -6201,7 +6316,7 @@ function deseq2LoadResults(sigOnly) {
       var bg = i % 2 === 0 ? '' : 'background:rgba(0,0,0,.03)';
       html += '<tr style="' + bg + '">';
       html += '<td style="padding:3px 8px;font-family:monospace;font-size:.72rem">' + (g.Geneid || '') + '</td>';
-      html += '<td style="padding:3px 8px;text-align:right">' + (isNaN(parseFloat(g.baseMean)) ? '-' : parseFloat(g.baseMean).toFixed(1)) + '</td>';
+      html += '<td style="padding:3px 8px;text-align:right">' + (isNaN(parseFloat(g.baseMean)) ? '-' : fmtNum(g.baseMean, 1)) + '</td>';
       html += '<td style="padding:3px 8px;text-align:right;color:' + (lfc > 0 ? '#C00000' : '#4472C4') + ';font-weight:600">' + (isNaN(lfc) ? '-' : lfc.toFixed(3)) + '</td>';
       html += '<td style="padding:3px 8px;text-align:right">' + (isNaN(parseFloat(g.pvalue)) ? '-' : parseFloat(g.pvalue).toExponential(2)) + '</td>';
       html += '<td style="padding:3px 8px;text-align:right">' + (isNaN(padj) ? '-' : padj.toExponential(2)) + '</td>';
