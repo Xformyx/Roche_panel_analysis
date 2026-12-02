@@ -34,13 +34,16 @@ Required:
   --profile LIST          Profiles to restore (comma-separated)
 
 Profiles (same as backup):
-  critical, ops, install, bundle, data, fastq, results, full
+  critical, ops, install, bundle, data, fastq, results,
+  no-fastq (critical+ops+bundle+data+results; aliases: nofastq, without-fastq),
+  full
 
 Options:
   --dry-run               Show actions only
   --checksum              rsync -c
   --replace-existing      Allow writing into paths that already exist
                           (rsync still updates files; does not rm -rf trees)
+  --exclude-fastq         Skip restoring FASTQ even if profile includes it
   --home DIR              Target home (default: $HOME)
   --ops-dir DIR           Live ops target (default: $HOME/Roche_v2)
   --install-dir DIR       Install target (default: $HOME/Roche_nxt)
@@ -52,8 +55,8 @@ Options:
   -h, --help
 
 Notes:
-  - After a true disk wipe, install from bundle (install_v2_0_0.sh) OR restore
-    ops+data+fastq+results+critical, then recreate symlinks.
+  - After a true disk wipe, restore no-fastq (or full), then recreate symlinks.
+    FASTQ can be re-staged later from the sequencer if omitted from backup.
   - critical restore puts DB/secret back under <ops>/log and .env at <ops>/.env
   - This script never deletes the backup source.
 EOF
@@ -68,6 +71,7 @@ PROFILES_RAW=""
 DRY_RUN=false
 CHECKSUM=false
 REPLACE=false
+EXCLUDE_FASTQ=false
 RESTORE_SYMLINKS=false
 LOAD_WEB_IMAGE=false
 START_WEB=false
@@ -80,6 +84,7 @@ while [[ $# -gt 0 ]]; do
         --dry-run) DRY_RUN=true; shift ;;
         --checksum) CHECKSUM=true; shift ;;
         --replace-existing) REPLACE=true; shift ;;
+        --exclude-fastq) EXCLUDE_FASTQ=true; shift ;;
         --home) HOME_DIR="$2"; shift 2 ;;
         --ops-dir) OPS_DIR="$2"; shift 2 ;;
         --install-dir) INSTALL_DIR="$2"; shift 2 ;;
@@ -111,6 +116,11 @@ for p in "${_plist[@]}"; do
     [[ -z "$p" ]] && continue
     case "$p" in
         critical|ops|install|bundle|data|fastq|results) WANT["$p"]=1 ;;
+        no-fastq|nofastq|without-fastq)
+            WANT[critical]=1; WANT[ops]=1; WANT[bundle]=1
+            WANT[data]=1; WANT[results]=1
+            EXCLUDE_FASTQ=true
+            ;;
         full)
             WANT[critical]=1; WANT[ops]=1; WANT[install]=1
             WANT[bundle]=1; WANT[data]=1; WANT[fastq]=1; WANT[results]=1
@@ -118,6 +128,10 @@ for p in "${_plist[@]}"; do
         *) die "Unknown profile: $p" ;;
     esac
 done
+if [[ "$EXCLUDE_FASTQ" == true ]]; then
+    unset 'WANT[fastq]' || true
+fi
+[[ ${#WANT[@]} -gt 0 ]] || die "No valid profiles left after parsing"
 
 abs_path() {
     local p="$1"
@@ -187,6 +201,9 @@ info "bundle:   $BUNDLE_DIR"
 info "profiles: ${!WANT[*]}"
 info "dry-run:  $DRY_RUN"
 info "replace:  $REPLACE"
+if [[ "$EXCLUDE_FASTQ" == true ]]; then
+    info "fastq:    EXCLUDED (no-fastq / --exclude-fastq)"
+fi
 
 # Prefer roles from meta if present
 if [[ -f "$FROM_DIR/meta/ROLES.txt" ]]; then

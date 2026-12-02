@@ -52,13 +52,18 @@ Profiles:
   data       Reference/BED under Roche_v2/data (~hundreds of GB possible)
   fastq      FASTQ under Roche_v2/fastq (~hundreds of GB possible)
   results    Analysis results under Roche_v2/results
-  full       All of the above
+  no-fastq   Recommended disk-wipe set WITHOUT FASTQ:
+             critical + ops + bundle + data + results
+             (aliases: nofastq, without-fastq)
+             On this machine ~510 GiB raw; plan ~600 GB free / 1 TB drive
+  full       All of the above (includes FASTQ)
 
 Options:
   --dry-run               Show actions / rsync -n; do not write payload
   --checksum              rsync -c (slower; stronger verify)
   --stop-web              Stop web container before DB copy; restart after
   --no-stop-web           Never stop the web container (default)
+  --exclude-fastq         Drop the fastq profile even if listed (e.g. with full)
   --home DIR              User home (default: $HOME)
   --ops-dir DIR           Live ops tree (default: $HOME/Roche_v2)
   --install-dir DIR       Install/git tree (default: $HOME/Roche_nxt)
@@ -77,7 +82,13 @@ Examples:
   # Small critical snapshot to USB
   bash roche_disk_wipe_backup.sh --dest /media/ken/USB --profile critical --stop-web
 
-  # Plan a full disk-wipe set (no copy yet)
+  # Disk-wipe backup WITHOUT FASTQ (recommended default for ~600GB free)
+  bash roche_disk_wipe_backup.sh --dest /mnt/ext --profile no-fastq --stop-web --checksum
+
+  # Same as full but skip FASTQ
+  bash roche_disk_wipe_backup.sh --dest /mnt/ext --profile full --exclude-fastq --dry-run
+
+  # Plan a full disk-wipe set including FASTQ (no copy yet)
   bash roche_disk_wipe_backup.sh --dest /mnt/ext --profile full --dry-run
 EOF
 }
@@ -91,6 +102,7 @@ PROFILES_RAW=""
 DRY_RUN=false
 CHECKSUM=false
 STOP_WEB=false
+EXCLUDE_FASTQ=false
 CONTAINER_NAME="roche_nxt_web"
 STAMP="$(date +%Y%m%d_%H%M%S)"
 WEB_WAS_RUNNING=false
@@ -105,6 +117,7 @@ while [[ $# -gt 0 ]]; do
         --checksum) CHECKSUM=true; shift ;;
         --stop-web) STOP_WEB=true; shift ;;
         --no-stop-web) STOP_WEB=false; shift ;;
+        --exclude-fastq) EXCLUDE_FASTQ=true; shift ;;
         --home) HOME_DIR="$2"; shift 2 ;;
         --ops-dir) OPS_DIR="$2"; shift 2 ;;
         --install-dir) INSTALL_DIR="$2"; shift 2 ;;
@@ -133,6 +146,12 @@ for p in "${_plist[@]}"; do
     [[ -z "$p" ]] && continue
     case "$p" in
         critical|ops|install|bundle|data|fastq|results) WANT["$p"]=1 ;;
+        no-fastq|nofastq|without-fastq)
+            # Disk-wipe set without FASTQ (~510 GiB on this host)
+            WANT[critical]=1; WANT[ops]=1; WANT[bundle]=1
+            WANT[data]=1; WANT[results]=1
+            EXCLUDE_FASTQ=true
+            ;;
         full)
             WANT[critical]=1; WANT[ops]=1; WANT[install]=1
             WANT[bundle]=1; WANT[data]=1; WANT[fastq]=1; WANT[results]=1
@@ -140,6 +159,9 @@ for p in "${_plist[@]}"; do
         *) die "Unknown profile: $p" ;;
     esac
 done
+if [[ "$EXCLUDE_FASTQ" == true ]]; then
+    unset 'WANT[fastq]' || true
+fi
 [[ ${#WANT[@]} -gt 0 ]] || die "No valid profiles in --profile"
 
 abs_path() {
@@ -215,6 +237,9 @@ info "profiles:    ${!WANT[*]}"
 info "dry-run:     $DRY_RUN"
 info "checksum:    $CHECKSUM"
 info "stop-web:    $STOP_WEB"
+if [[ "$EXCLUDE_FASTQ" == true ]]; then
+    info "fastq:       EXCLUDED (no-fastq / --exclude-fastq)"
+fi
 
 h "Size estimates"
 [[ -n "${WANT[critical]:-}" ]] && info "critical:  (small — DBs + config)"
@@ -224,6 +249,9 @@ h "Size estimates"
 [[ -n "${WANT[data]:-}" ]] && info "data:      $(human_du "$OPS_DIR/data")"
 [[ -n "${WANT[fastq]:-}" ]] && info "fastq:     $(human_du "$OPS_DIR/fastq")"
 [[ -n "${WANT[results]:-}" ]] && info "results:   $(human_du "$OPS_DIR/results")"
+if [[ "$EXCLUDE_FASTQ" == true && -d "$OPS_DIR/fastq" ]]; then
+    info "skipped:   fastq $(human_du "$OPS_DIR/fastq") (not copied)"
+fi
 
 ensure_dir "$BACKUP_DIR"
 META="$BACKUP_DIR/meta"
@@ -249,6 +277,8 @@ LEGACY_ROCHE=$HOME_DIR/Roche
 ROCHE_DATA_SYMLINK=$HOME_DIR/roche_data
 WEB_CONTAINER=$CONTAINER_NAME
 PROFILES=$PROFILES_RAW
+EXCLUDE_FASTQ=$EXCLUDE_FASTQ
+ACTIVE_PROFILES=${!WANT[*]}
 EOF
 }
 
