@@ -78,18 +78,17 @@ tbody tr:hover{background:#F8FAFC}
 .page.active{display:block}
 
 /* ===== STAT CARDS ===== */
-.stat-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:16px;margin-bottom:24px}
-.stat-card{background:var(--card);border-radius:var(--radius-lg);padding:20px;box-shadow:var(--shadow);cursor:pointer;transition:transform .15s,box-shadow .15s;border-left:4px solid transparent;position:relative;overflow:hidden}
-.stat-card:hover{transform:translateY(-2px);box-shadow:var(--shadow-md)}
-.stat-card .stat-value{font-size:2rem;font-weight:700;line-height:1}
-.stat-card .stat-label{font-size:.85rem;color:var(--text-light);margin-top:6px}
-.stat-card .stat-icon{position:absolute;right:16px;top:16px;width:40px;height:40px;border-radius:var(--radius);display:flex;align-items:center;justify-content:center;opacity:.8}
-.stat-card .stat-icon svg{width:22px;height:22px}
-.stat-card.blue{border-left-color:var(--primary)}.stat-card.blue .stat-value{color:var(--primary)}.stat-card.blue .stat-icon{background:var(--primary-light);color:var(--primary)}
-.stat-card.green{border-left-color:var(--green)}.stat-card.green .stat-value{color:var(--green)}.stat-card.green .stat-icon{background:var(--green-bg);color:var(--green)}
-.stat-card.red{border-left-color:var(--red)}.stat-card.red .stat-value{color:var(--red)}.stat-card.red .stat-icon{background:var(--red-bg);color:var(--red)}
-.stat-card.teal{border-left-color:var(--teal)}.stat-card.teal .stat-value{color:var(--teal)}.stat-card.teal .stat-icon{background:var(--teal-bg);color:var(--teal)}
-.stat-card.amber{border-left-color:var(--yellow)}.stat-card.amber .stat-value{color:#B45309}.stat-card.amber .stat-icon{background:var(--yellow-bg);color:#B45309}
+.stat-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:24px}
+.stat-card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;cursor:pointer}
+.stat-card:hover{background:#F8FAFC}
+.stat-card .stat-label{display:flex;align-items:center;gap:6px;font-size:.78rem;font-weight:500;color:var(--text-light)}
+.stat-card .stat-label::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--text-muted);flex-shrink:0}
+.stat-card .stat-value{margin-top:8px;font-size:1.45rem;font-weight:650;line-height:1.2;color:var(--text);font-variant-numeric:tabular-nums}
+.stat-card.blue .stat-label::before{background:var(--primary)}
+.stat-card.green .stat-label::before{background:var(--green)}
+.stat-card.amber .stat-label::before{background:var(--yellow)}
+.stat-card.red .stat-label::before{background:var(--red)}
+.stat-card.teal .stat-label::before{background:var(--teal)}
 
 /* ===== SECTIONS ===== */
 .section{background:var(--card);border-radius:var(--radius-lg);box-shadow:var(--shadow);margin-bottom:24px;overflow:hidden}
@@ -715,39 +714,24 @@ tbody tr:hover{background:#F8FAFC}
       <!-- Stat Cards -->
       <div class="stat-grid">
         <div class="stat-card blue" onclick="filterOrdersByStatus(null)">
-          <div class="stat-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-          </div>
-          <div class="stat-value" id="stat-total">0</div>
           <div class="stat-label">전체 오더</div>
+          <div class="stat-value" id="stat-total">0</div>
         </div>
         <div class="stat-card green" onclick="filterOrdersByStatus('running')">
-          <div class="stat-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-          </div>
-          <div class="stat-value" id="stat-running">0</div>
           <div class="stat-label">실행 중</div>
+          <div class="stat-value" id="stat-running">0</div>
         </div>
         <div class="stat-card amber" onclick="filterOrdersByStatus('queued')">
-          <div class="stat-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 16 14"/></svg>
-          </div>
-          <div class="stat-value" id="stat-queued">0</div>
           <div class="stat-label">실행 대기</div>
+          <div class="stat-value" id="stat-queued">0</div>
         </div>
         <div class="stat-card red" onclick="filterOrdersByStatus('failed')">
-          <div class="stat-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
-          </div>
-          <div class="stat-value" id="stat-failed">0</div>
           <div class="stat-label">실패</div>
+          <div class="stat-value" id="stat-failed">0</div>
         </div>
         <div class="stat-card teal" onclick="filterOrdersByStatus('completed')">
-          <div class="stat-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-          </div>
-          <div class="stat-value" id="stat-completed">0</div>
           <div class="stat-label">완료</div>
+          <div class="stat-value" id="stat-completed">0</div>
         </div>
       </div>
 
