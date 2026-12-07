@@ -3729,6 +3729,116 @@ def _case_order_payload(case, nested, role, **extra):
     return payload
 
 
+def _case_clinical_context(db, case):
+    """Patient fields live on the case; clinical fields live on its orders."""
+    context = dict_from_row(case) if not isinstance(case, dict) else dict(case)
+    sibling = db.execute(
+        """SELECT department, doctor_name, doctor_comment, patient_name,
+                  patient_dob, diagnosis
+           FROM orders WHERE case_id=?
+           ORDER BY created_at LIMIT 1""",
+        (context["id"],),
+    ).fetchone()
+    if sibling:
+        for field in (
+            "department", "doctor_name", "doctor_comment",
+            "patient_name", "patient_dob", "diagnosis",
+        ):
+            if not context.get(field) and sibling[field]:
+                context[field] = sibling[field]
+    return context
+
+
+def _detach_order_references(db, order_id):
+    """Drop links from other orders so a deleted sample can be replaced."""
+    rows = db.execute(
+        """SELECT id, baseline_order_id, germline_order_id, followup_order_ids,
+                  reuse_work_order_id
+           FROM orders
+           WHERE id!=?
+             AND (baseline_order_id=? OR germline_order_id=? OR reuse_work_order_id=?
+                  OR instr(COALESCE(followup_order_ids, ''), ?) > 0)""",
+        (order_id, order_id, order_id, order_id, order_id),
+    ).fetchall()
+    now = datetime.now().isoformat()
+    for row in rows:
+        followups = [
+            part.strip()
+            for part in str(row["followup_order_ids"] or "").split(",")
+            if part.strip() and part.strip() != order_id
+        ]
+        db.execute(
+            """UPDATE orders
+               SET baseline_order_id=?, germline_order_id=?, followup_order_ids=?,
+                   reuse_work_order_id=?, updated_at=?
+               WHERE id=?""",
+            (
+                "" if row["baseline_order_id"] == order_id else (row["baseline_order_id"] or ""),
+                "" if row["germline_order_id"] == order_id else (row["germline_order_id"] or ""),
+                ",".join(followups),
+                "" if row["reuse_work_order_id"] == order_id else (row["reuse_work_order_id"] or ""),
+                now,
+                row["id"],
+            ),
+        )
+
+
+def _relink_case_followups(db, case_id):
+    """Point follow-ups at the baseline and germline currently in the case."""
+    baseline = db.execute(
+        "SELECT id FROM orders WHERE case_id=? AND specimen_role='baseline'",
+        (case_id,),
+    ).fetchone()
+    germline = db.execute(
+        "SELECT id FROM orders WHERE case_id=? AND specimen_role='germline'",
+        (case_id,),
+    ).fetchone()
+    now = datetime.now().isoformat()
+    if baseline:
+        db.execute(
+            """UPDATE orders SET baseline_order_id=?, updated_at=?
+               WHERE case_id=? AND specimen_role='followup'""",
+            (baseline["id"], now, case_id),
+        )
+    if germline:
+        db.execute(
+            """UPDATE orders SET germline_order_id=?, updated_at=?
+               WHERE case_id=? AND specimen_role='followup'""",
+            (germline["id"], now, case_id),
+        )
+
+
+def _stop_order_container(order):
+    if order.get("status") != "running":
+        return
+    container_name = (order.get("container_name") or "").strip() or (
+        f"nxt_{order['sample_name']}_{order['id'][:14]}"
+    )
+    try:
+        subprocess.run(
+            ["docker", "rm", "-f", container_name],
+            capture_output=True, timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError):
+        pass
+    _cleanup_nf_lock(order["id"])
+
+
+def _remove_order(db, order):
+    """Delete one order, its result files, and references held by other orders."""
+    order = dict_from_row(order) if not isinstance(order, dict) else order
+    _stop_order_container(order)
+    purge_order_disk_assets(order)
+    _detach_order_references(db, order["id"])
+    db.execute("DELETE FROM orders WHERE id=?", (order["id"],))
+    case_id = (order.get("case_id") or "").strip()
+    if case_id:
+        db.execute(
+            "UPDATE analysis_cases SET updated_at=? WHERE id=?",
+            (datetime.now().isoformat(), case_id),
+        )
+
+
 @app.route("/api/cases", methods=["POST"])
 def api_create_case():
     data = request.json or {}
@@ -3863,6 +3973,114 @@ def api_get_case(case_id):
     if not case:
         return jsonify({"error": "Case not found"}), 404
     return jsonify(_case_response(db, case))
+
+
+@app.route("/api/cases/<case_id>", methods=["DELETE"])
+def api_delete_case(case_id):
+    """Remove a longitudinal case and every sample and result stored in it."""
+    db = get_db()
+    case = db.execute("SELECT * FROM analysis_cases WHERE id=?", (case_id,)).fetchone()
+    if not case:
+        return jsonify({"success": False, "error": "Case not found"}), 404
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        orders = db.execute(
+            "SELECT * FROM orders WHERE case_id=?", (case_id,)
+        ).fetchall()
+        removed = []
+        for row in orders:
+            order = dict_from_row(row)
+            _remove_order(db, order)
+            removed.append({
+                "id": order["id"],
+                "specimen_role": order.get("specimen_role") or "",
+                "sample_name": order.get("sample_name") or "",
+                "order_name": order.get("order_name") or "",
+                "followup_sequence": order.get("followup_sequence"),
+            })
+        db.execute("DELETE FROM analysis_cases WHERE id=?", (case_id,))
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        return jsonify({"success": False, "error": str(exc)}), 500
+    return jsonify({"success": True, "deleted_orders": removed})
+
+
+@app.route("/api/cases/<case_id>/specimens", methods=["POST"])
+def api_create_case_specimen(case_id):
+    """Register one Baseline, Germline, or Somatic sample into an existing case."""
+    data = request.json or {}
+    role = str(data.get("role") or "").strip().lower()
+    if role not in ("baseline", "germline", "somatic"):
+        return jsonify({
+            "success": False,
+            "error": "role must be baseline, germline, or somatic",
+        }), 400
+    nested = data.get("order")
+    if nested is None:
+        nested = {key: value for key, value in data.items() if key != "role"}
+    if not isinstance(nested, dict):
+        return jsonify({"success": False, "error": "order payload must be an object"}), 400
+
+    db = get_db()
+    case_row = db.execute(
+        "SELECT * FROM analysis_cases WHERE id=?", (case_id,)
+    ).fetchone()
+    if not case_row:
+        return jsonify({"success": False, "error": "Case not found"}), 404
+    case = _case_clinical_context(db, case_row)
+    if case["analysis_mode"] == "longitudinal" and role == "somatic":
+        return jsonify({
+            "success": False,
+            "error": "Longitudinal 오더에는 Baseline 또는 Germline 샘플을 등록하세요.",
+        }), 400
+    if case["analysis_mode"] != "longitudinal" and role != "somatic":
+        return jsonify({
+            "success": False,
+            "error": "이 Case에는 해당 샘플을 등록할 수 없습니다.",
+        }), 400
+    service = _get_service(db, case["service_id"])
+    if not service or not service["supports_longitudinal"]:
+        return jsonify({
+            "success": False,
+            "error": "service does not support longitudinal cases",
+        }), 400
+    nested = dict(nested)
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        if role in ("baseline", "germline"):
+            peer = db.execute(
+                """SELECT reference FROM orders
+                   WHERE case_id=? AND specimen_role IN ('baseline', 'germline')
+                     AND specimen_role!=? AND COALESCE(reference, '')!=''
+                   LIMIT 1""",
+                (case_id, role),
+            ).fetchone()
+            if peer:
+                requested = str(nested.get("reference") or "").strip()
+                if requested and requested != peer["reference"]:
+                    raise ValueError(
+                        "같은 Case의 Baseline과 Germline은 동일한 Reference를 사용해야 합니다."
+                    )
+                nested["reference"] = peer["reference"]
+        payload = _case_order_payload(
+            case, nested, role, order_type="baseline",
+        )
+        order_id = _insert_order(db, payload)
+        _relink_case_followups(db, case_id)
+        db.execute(
+            "UPDATE analysis_cases SET updated_at=? WHERE id=?",
+            (datetime.now().isoformat(), case_id),
+        )
+        db.commit()
+    except (ValueError, RuntimeError, TypeError, json.JSONDecodeError,
+            sqlite3.IntegrityError) as exc:
+        db.rollback()
+        return jsonify({"success": False, "error": str(exc)}), 400
+    order = dict_from_row(
+        db.execute("SELECT * FROM orders WHERE id=?", (order_id,)).fetchone()
+    )
+    return jsonify({"success": True, "order_id": order_id, "order": order}), 201
 
 
 @app.route("/api/cases/<case_id>/owner", methods=["POST"])
@@ -4534,14 +4752,13 @@ def api_delete_order(order_id):
     row = db.execute("SELECT * FROM orders WHERE id=?", (order_id,)).fetchone()
     if not row:
         return jsonify({"success": False, "error": "Order not found"}), 404
-    order = dict_from_row(row)
-    if order["status"] == "running":
-        container_name = (order.get("container_name") or "").strip() or f"nxt_{order['sample_name']}_{order_id[:14]}"
-        subprocess.run(["docker", "rm", "-f", container_name], capture_output=True, timeout=10)
-        _cleanup_nf_lock(order_id)
-    purge_order_disk_assets(order)
-    db.execute("DELETE FROM orders WHERE id=?", (order_id,))
-    db.commit()
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        _remove_order(db, dict_from_row(row))
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        return jsonify({"success": False, "error": str(exc)}), 500
     return jsonify({"success": True})
 
 

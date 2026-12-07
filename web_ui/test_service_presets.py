@@ -797,6 +797,176 @@ class ServicePresetApiTest(unittest.TestCase):
             [item["followup_sequence"] for item in timeline["followups"]], [1, 2, 3]
         )
 
+    def test_longitudinal_case_delete_removes_samples_and_results(self):
+        created = self.client.post(
+            "/api/cases", json=self._longitudinal_case_payload()
+        ).get_json()
+        case_id = created["case_id"]
+        baseline_id = created["order_ids"]["baseline"]
+        germline_id = created["order_ids"]["germline"]
+        result_dir = os.path.join(target.RESULTS_DIR, baseline_id, "BL-1")
+        os.makedirs(result_dir)
+        with open(os.path.join(result_dir, "result.txt"), "w", encoding="utf-8") as handle:
+            handle.write("variant")
+        unrelated = self._create_order("KEEP-ME")
+
+        deleted = self.client.delete("/api/cases/" + case_id)
+        self.assertEqual(deleted.status_code, 200)
+        removed = deleted.get_json()["deleted_orders"]
+        self.assertEqual(
+            sorted(item["specimen_role"] for item in removed),
+            ["baseline", "germline"],
+        )
+        self.assertEqual(self.client.get("/api/cases/" + case_id).status_code, 404)
+        self.assertFalse(os.path.isdir(os.path.join(target.RESULTS_DIR, baseline_id)))
+        self.assertEqual(self.client.get("/api/orders/" + unrelated).status_code, 200)
+        with sqlite3.connect(target.DB_FILE) as db:
+            self.assertEqual(
+                db.execute("SELECT COUNT(*) FROM analysis_cases").fetchone()[0], 0
+            )
+            self.assertEqual(
+                db.execute(
+                    "SELECT COUNT(*) FROM orders WHERE id IN (?, ?)",
+                    (baseline_id, germline_id),
+                ).fetchone()[0],
+                0,
+            )
+
+    def test_deleted_case_slots_can_be_registered_again(self):
+        created = self.client.post(
+            "/api/cases", json=self._longitudinal_case_payload()
+        ).get_json()
+        case_id = created["case_id"]
+        baseline_id = created["order_ids"]["baseline"]
+        germline_id = created["order_ids"]["germline"]
+        with sqlite3.connect(target.DB_FILE) as db:
+            db.execute(
+                "UPDATE orders SET status='completed' WHERE id IN (?, ?)",
+                (baseline_id, germline_id),
+            )
+        followup = self.client.post(
+            f"/api/cases/{case_id}/followups",
+            json={
+                "sample_name": "FU-1",
+                "r1_fastq": "FU-1_R1.fastq.gz",
+                "r2_fastq": "FU-1_R2.fastq.gz",
+                "collected_at": "2026-03-01",
+            },
+        )
+        self.assertEqual(followup.status_code, 201)
+        followup_id = followup.get_json()["order_id"]
+
+        removed = self.client.delete(f"/api/orders/{baseline_id}/delete")
+        self.assertEqual(removed.status_code, 200)
+        detail = self.client.get("/api/cases/" + case_id).get_json()
+        self.assertIsNone(detail["baseline"])
+        self.assertEqual(detail["germline"]["id"], germline_id)
+        linked = self.client.get("/api/orders/" + followup_id).get_json()
+        self.assertEqual(linked["baseline_order_id"], "")
+        self.assertEqual(linked["germline_order_id"], germline_id)
+
+        mismatch = self.client.post(
+            f"/api/cases/{case_id}/specimens",
+            json={
+                "role": "baseline",
+                "order": {
+                    "order_name": "Baseline 2",
+                    "sample_name": "BL-2",
+                    "r1_fastq": "BL-2_R1.fastq.gz",
+                    "r2_fastq": "BL-2_R2.fastq.gz",
+                    "reference": "hg38",
+                },
+            },
+        )
+        self.assertEqual(mismatch.status_code, 400)
+        self.assertIn("Reference", mismatch.get_json()["error"])
+
+        replaced = self.client.post(
+            f"/api/cases/{case_id}/specimens",
+            json={
+                "role": "baseline",
+                "order": {
+                    "order_name": "Baseline 2",
+                    "sample_name": "BL-2",
+                    "r1_fastq": "BL-2_R1.fastq.gz",
+                    "r2_fastq": "BL-2_R2.fastq.gz",
+                    "reference": "hg19",
+                },
+            },
+        )
+        self.assertEqual(replaced.status_code, 201)
+        new_baseline_id = replaced.get_json()["order_id"]
+        self.assertNotEqual(new_baseline_id, baseline_id)
+        detail = self.client.get("/api/cases/" + case_id).get_json()
+        self.assertEqual(detail["baseline"]["sample_name"], "BL-2")
+        self.assertEqual(detail["baseline"]["chart_number"], "C-100")
+        self.assertEqual(detail["baseline"]["department"], "Hematology")
+        self.assertEqual(detail["baseline"]["doctor_name"], "Dr. Kim")
+        linked = self.client.get("/api/orders/" + followup_id).get_json()
+        self.assertEqual(linked["baseline_order_id"], new_baseline_id)
+
+        duplicate = self.client.post(
+            f"/api/cases/{case_id}/specimens",
+            json={
+                "role": "baseline",
+                "order": {
+                    "sample_name": "BL-3",
+                    "r1_fastq": "BL-3_R1.fastq.gz",
+                    "r2_fastq": "BL-3_R2.fastq.gz",
+                },
+            },
+        )
+        self.assertEqual(duplicate.status_code, 400)
+        self.assertIn("already has", duplicate.get_json()["error"])
+
+        self.assertEqual(
+            self.client.delete(f"/api/orders/{germline_id}/delete").status_code, 200
+        )
+        self.assertEqual(
+            self.client.delete(f"/api/orders/{new_baseline_id}/delete").status_code, 200
+        )
+        empty = self.client.get("/api/cases/" + case_id).get_json()
+        self.assertIsNone(empty["baseline"])
+        self.assertIsNone(empty["germline"])
+        self.assertEqual(len(empty["followups"]), 1)
+
+        blocked_build = self.client.post(
+            f"/api/cases/{case_id}/specimens",
+            json={
+                "role": "baseline",
+                "order": {
+                    "order_name": "BL-WRONG",
+                    "sample_name": "BL-WRONG",
+                    "r1_fastq": "BL-WRONG_R1.fastq.gz",
+                    "r2_fastq": "BL-WRONG_R2.fastq.gz",
+                    "reference": "hg38",
+                },
+            },
+        )
+        self.assertEqual(blocked_build.status_code, 400)
+        for role, sample in (("baseline", "BL-NEW"), ("germline", "GM-NEW")):
+            created_slot = self.client.post(
+                f"/api/cases/{case_id}/specimens",
+                json={
+                    "role": role,
+                    "order": {
+                        "order_name": sample,
+                        "sample_name": sample,
+                        "r1_fastq": sample + "_R1.fastq.gz",
+                        "r2_fastq": sample + "_R2.fastq.gz",
+                        "reference": "hg19",
+                    },
+                },
+            )
+            self.assertEqual(created_slot.status_code, 201, created_slot.get_json())
+        restored = self.client.get("/api/cases/" + case_id).get_json()
+        self.assertEqual(restored["baseline"]["sample_name"], "BL-NEW")
+        self.assertEqual(restored["germline"]["sample_name"], "GM-NEW")
+        self.assertEqual(restored["germline"]["reference"], "hg19")
+        linked = self.client.get("/api/orders/" + followup_id).get_json()
+        self.assertEqual(linked["baseline_order_id"], restored["baseline"]["id"])
+        self.assertEqual(linked["germline_order_id"], restored["germline"]["id"])
+
     def test_start_request_is_queued_when_all_analysis_slots_are_busy(self):
         first_id = self._create_order("QUEUE-RUN-1")
         second_id = self._create_order("QUEUE-RUN-2")

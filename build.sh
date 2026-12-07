@@ -22,6 +22,7 @@ usage() {
     echo "  all          Build analysis + web images (default)"
     echo "  analysis     Build analysis image only"
     echo "  web          Build web UI image only"
+    echo "  restart      Rebuild the web image and recreate the running web container"
     echo "  save         Save images as tar.gz for offline deployment"
     echo "  load         Load saved images from tar.gz"
     echo "  status       Show current image status"
@@ -35,6 +36,7 @@ usage() {
     echo "  $0                    # Build all images"
     echo "  $0 analysis           # Build analysis image only"
     echo "  $0 all --no-cache     # Full rebuild without cache"
+    echo "  $0 restart            # Rebuild web UI and recreate its container"
     echo "  $0 save               # Save images for offline deployment"
     echo "  $0 load               # Load images on offline server"
     echo ""
@@ -233,6 +235,38 @@ show_status() {
     echo ""
 }
 
+restart_web() {
+    build_web
+
+    local container="roche_nxt_web"
+    if ! docker container inspect "$container" &>/dev/null; then
+        log_warn "Container ${container} was not found. Starting it from docker-compose.yml in this repo."
+        docker compose up -d --force-recreate
+        log_ok "Web container started."
+        return
+    fi
+
+    local workdir config service
+    workdir=$(docker inspect "$container" --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}')
+    config=$(docker inspect "$container" --format '{{index .Config.Labels "com.docker.compose.project.config_files"}}')
+    service=$(docker inspect "$container" --format '{{index .Config.Labels "com.docker.compose.service"}}')
+    service="${service:-roche-nxt-web}"
+    if [[ -z "$workdir" && -n "$config" ]]; then
+        workdir="$(dirname "$config")"
+    fi
+
+    echo ""
+    if [[ -n "$config" && -f "$config" ]]; then
+        log_info "Recreating ${container} (${service}) from ${config}"
+        docker compose --project-directory "$workdir" -f "$config" up -d --force-recreate --no-deps "$service"
+    else
+        log_warn "Compose file for ${container} was not found. Restarting the existing container."
+        log_warn "The new image is not used until the container is recreated."
+        docker restart "$container"
+    fi
+    log_ok "Web container is running."
+}
+
 clean_images() {
     echo ""
     log_info "Removing roche_nxt Docker images..."
@@ -267,6 +301,9 @@ case "$COMMAND" in
         ;;
     web)
         build_web
+        ;;
+    restart)
+        restart_web
         ;;
     save)
         save_images
