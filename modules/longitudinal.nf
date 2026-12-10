@@ -24,17 +24,12 @@ process LONGITUDINAL_ANALYSIS {
         grep '^@SQ' | awk -F'\\t' '{print \$2}' | cut -d: -f2 | \
         grep -Fxf bsgenome_chrs.txt | tr '\\n' ' ')
 
-    # Step 1: extract only reads aligned to kept chromosomes
-    samtools view -b ${followup_bam} \$keep_chrs > reads_only.bam
-
-    # Step 2: rebuild header retaining only the matching @SQ lines
-    samtools view -H ${followup_bam} | \
+    # Pipe: (header + reads for kept chromosomes) → strip decoy @SQ lines → BAM
+    samtools view -h ${followup_bam} \$keep_chrs | \
         awk 'BEGIN{while((getline line < "bsgenome_chrs.txt") > 0) keep[line]=1}
              /^@SQ/{split(\$2,a,":"); if(a[2] in keep) print; next}
-             {print}' > filtered_header.sam
-
-    # Step 3: apply the stripped header so the BAM contains no decoy @SQ entries
-    samtools reheader filtered_header.sam reads_only.bam > analysis.bam
+             {print}' | \
+        samtools view -bS - > analysis.bam
     samtools index analysis.bam
 
     Rscript \${KAPA_NHL_R}/longitudinal_analysis.R \
