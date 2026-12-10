@@ -6763,6 +6763,26 @@ def api_longitudinal_data(order_id):
     )
     current_summary = _parse_summary_csv(summ_candidates[0]) if summ_candidates else None
 
+    # Effective LA thresholds used for this analysis (from preset_snapshot + global settings)
+    try:
+        snap = json.loads(order.get("preset_snapshot") or "{}")
+        if not isinstance(snap, dict):
+            snap = {}
+    except (TypeError, ValueError):
+        snap = {}
+    _la_params = {
+        "la_pvalue_threshold": snap.get("la_pvalue_threshold", PRESET_DEFAULTS.get("la_pvalue_threshold", "0.001")),
+        "la_reads_threshold":  snap.get("la_reads_threshold",  PRESET_DEFAULTS.get("la_reads_threshold",  "1000")),
+        "la_vaf_threshold":    snap.get("la_vaf_threshold",    PRESET_DEFAULTS.get("la_vaf_threshold",    "0.1")),
+        "la_n_sim":            snap.get("la_n_sim",            PRESET_DEFAULTS.get("la_n_sim",            "10000")),
+        "la_blist_type":       snap.get("la_blist_type",       PRESET_DEFAULTS.get("la_blist_type",       "variant")),
+    }
+    if current_summary:
+        current_summary["_la_pvalue_threshold"] = _la_params["la_pvalue_threshold"]
+        current_summary["_la_reads_threshold"]  = _la_params["la_reads_threshold"]
+        current_summary["_la_vaf_threshold"]    = _la_params["la_vaf_threshold"]
+        current_summary["_la_n_sim"]            = _la_params["la_n_sim"]
+
     followup_ids = [fid.strip() for fid in (order.get("followup_order_ids") or "").split(",") if fid.strip()]
     prior_followups = []
     for fid in followup_ids:

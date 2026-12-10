@@ -2517,9 +2517,22 @@ tbody tr:hover{background:#F8FAFC}
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
         <span id="longitTitle">Longitudinal Analysis</span>
       </h2>
-      <button class="modal-close" onclick="closeLongit()">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-      </button>
+      <div style="display:flex;align-items:center;gap:8px">
+        <!-- View toggle -->
+        <div id="longitViewToggle" style="display:flex;border:1px solid var(--border);border-radius:6px;overflow:hidden;font-size:.75rem;font-weight:600">
+          <button id="longitBtnReporter" onclick="setLongitView('reporters')"
+            style="padding:4px 10px;background:var(--primary);color:#fff;border:none;cursor:pointer">
+            Reporters (185)
+          </button>
+          <button id="longitBtnVardict" onclick="setLongitView('vardict')"
+            style="padding:4px 10px;background:transparent;color:var(--text-muted);border:none;cursor:pointer">
+            전체 Variant
+          </button>
+        </div>
+        <button class="modal-close" onclick="closeLongit()">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
     </div>
     <div class="longit-body" id="longitBody">
       <p style="text-align:center;color:var(--text-muted);padding:40px">데이터를 불러오는 중...</p>
@@ -2555,6 +2568,14 @@ var bothPanelsEnabled  = false; // true when both Exome+RNA are enabled in setti
 var currentOrderType = 'baseline';
 var longitudinalEnabled = true;
 var editingOrderLongitudinal = false;
+// ── Longitudinal modal state ───────────────────────────────────────────────
+var longitCurrentOrderId   = null;   // order currently shown in longit modal
+var longitCurrentData      = null;   // raw API response (d)
+var longitSortCol          = null;   // current sort column key
+var longitSortDir          = 1;      // 1 = asc, -1 = desc
+var longitViewMode         = 'reporters'; // 'reporters' | 'vardict'
+var longitVardictCache     = null;   // cached vardict data to avoid re-fetching
+// ──────────────────────────────────────────────────────────────────────────
 var igvEnabled = true;
 var igvPanelOn = false;   // IGV panel off by default; toggled by user
 var hg19ViewEnabled = false;
@@ -8602,13 +8623,25 @@ function onBaselineSelected() {
    LONGITUDINAL — RESULT VIEWER
    ================================================================ */
 function openLongit(orderId) {
+  longitCurrentOrderId = orderId;
+  longitCurrentData    = null;
+  longitVardictCache   = null;
+  longitSortCol        = null;
+  longitSortDir        = 1;
+  longitViewMode       = 'reporters';
+  _longitSetToggle('reporters');
+
+  document.getElementById('longitOverlay').classList.add('open');
+  document.getElementById('longitBody').innerHTML =
+    '<p style="text-align:center;color:var(--text-muted);padding:40px">데이터를 불러오는 중...</p>';
+
   apiFetch('/api/orders/' + orderId + '/longitudinal_data').then(function(d) {
-    if (!d.success) {
-      showToast(d.error || 'Longitudinal 데이터를 불러올 수 없습니다.', 'error');
-      return;
-    }
-    document.getElementById('longitOverlay').classList.add('open');
-    document.getElementById('longitBody').innerHTML = '';
+    if (!d.success) { showToast(d.error || 'Longitudinal 데이터를 불러올 수 없습니다.', 'error'); return; }
+    longitCurrentData = d;
+    // Update toggle reporter count
+    var repCount = d.current_followup && d.current_followup.data ? d.current_followup.data.length : 0;
+    var btn = document.getElementById('longitBtnReporter');
+    if (btn) btn.textContent = 'Reporters (' + repCount + ')';
     renderLongitResult(d);
   }).catch(function() {
     showToast('Longitudinal 데이터를 불러올 수 없습니다.', 'error');
@@ -8617,6 +8650,86 @@ function openLongit(orderId) {
 
 function closeLongit() {
   document.getElementById('longitOverlay').classList.remove('open');
+  longitCurrentData = null;
+  longitVardictCache = null;
+}
+
+/* Switch between Reporter and VarDict views inside the longit modal */
+function setLongitView(mode) {
+  longitViewMode = mode;
+  _longitSetToggle(mode);
+
+  if (mode === 'reporters') {
+    if (longitCurrentData) renderLongitResult(longitCurrentData);
+    return;
+  }
+  // VarDict view
+  if (longitVardictCache) {
+    _renderLongitVardictView(longitVardictCache);
+    return;
+  }
+  document.getElementById('longitBody').innerHTML =
+    '<p style="text-align:center;color:var(--text-muted);padding:40px">VarDict 데이터를 불러오는 중...</p>';
+  apiFetch('/api/orders/' + longitCurrentOrderId + '/vcf_data?mode=vardict').then(function(r) {
+    if (!r.success) { showToast('VarDict 데이터를 불러올 수 없습니다.', 'error'); setLongitView('reporters'); return; }
+    longitVardictCache = r;
+    _renderLongitVardictView(r);
+  }).catch(function() { showToast('VarDict 데이터를 불러올 수 없습니다.', 'error'); setLongitView('reporters'); });
+}
+
+function _longitSetToggle(mode) {
+  var btnR = document.getElementById('longitBtnReporter');
+  var btnV = document.getElementById('longitBtnVardict');
+  if (!btnR || !btnV) return;
+  if (mode === 'reporters') {
+    btnR.style.background = 'var(--primary)'; btnR.style.color = '#fff';
+    btnV.style.background = 'transparent';    btnV.style.color = 'var(--text-muted)';
+  } else {
+    btnV.style.background = 'var(--primary)'; btnV.style.color = '#fff';
+    btnR.style.background = 'transparent';    btnR.style.color = 'var(--text-muted)';
+  }
+}
+
+/* Render VarDict table (simplified) inside the longit modal */
+function _renderLongitVardictView(r) {
+  var body = document.getElementById('longitBody');
+  if (!r || !r.data || r.data.length === 0) {
+    body.innerHTML = '<p style="text-align:center;color:var(--text-muted);padding:40px">VarDict 결과가 없습니다.</p>';
+    return;
+  }
+  // Simple sortable VarDict table — use same sort mechanism
+  var cols = r.columns || [];
+  var rows = r.data;
+  var html = '<div style="padding:10px 16px;font-size:.75rem;color:var(--text-muted)">총 <strong>' + rows.length + '</strong>개 de-novo VarDict Variant (Followup 샘플 전체 호출)</div>';
+  html += '<div style="overflow:auto;flex:1"><table style="font-size:.75rem"><thead><tr>';
+  cols.forEach(function(c) {
+    html += '<th style="cursor:default;padding:6px 8px;white-space:nowrap;border-bottom:2px solid var(--border)">' + escapeHtml(c) + '</th>';
+  });
+  html += '</tr></thead><tbody>';
+  rows.forEach(function(row) {
+    html += '<tr>';
+    cols.forEach(function(c) {
+      var v = row[c] != null ? row[c] : '';
+      var style = '';
+      if (c === 'AF') { var af = parseFloat(v); style = af > 0.05 ? 'color:var(--red);font-weight:600' : af > 0.01 ? 'color:#D97706;font-weight:600' : ''; }
+      if (c === 'FILTER') { style = v === 'PASS' ? 'color:var(--green);font-weight:600' : 'color:var(--text-muted)'; }
+      html += '<td style="padding:4px 8px;' + style + '">' + escapeHtml(String(v)) + '</td>';
+    });
+    html += '</tr>';
+  });
+  html += '</tbody></table></div>';
+  body.innerHTML = html;
+}
+
+/* Sort the reporter table by column */
+function sortLongitBy(col) {
+  if (longitSortCol === col) {
+    longitSortDir = -longitSortDir;
+  } else {
+    longitSortCol = col;
+    longitSortDir = 1;
+  }
+  if (longitCurrentData) renderLongitResult(longitCurrentData);
 }
 
 function renderLongitResult(d) {
@@ -8631,12 +8744,23 @@ function renderLongitResult(d) {
     var decColor = decision === 'positive' ? '#EF4444' : decision === 'negative' ? '#10B981' : 'var(--text-muted)';
     var decLabel = decision === 'positive' ? '양성 (ctDNA 검출됨)' : decision === 'negative' ? '음성 (ctDNA 미검출)' : decision || '-';
     var pval = summ.pvalue ? parseFloat(summ.pvalue).toExponential(2) : '-';
-    summHtml = '<div style="display:flex;gap:16px;flex-wrap:wrap;padding:12px 16px;background:var(--bg);border-radius:8px;border:1px solid var(--border);margin-bottom:14px">'
-      + '<div><span style="font-size:.7rem;color:var(--text-muted);font-weight:700;text-transform:uppercase">판정</span><div style="font-size:1rem;font-weight:700;color:' + decColor + '">' + escapeHtml(decLabel) + '</div></div>'
-      + '<div><span style="font-size:.7rem;color:var(--text-muted);font-weight:700;text-transform:uppercase">p-value</span><div style="font-size:.88rem;font-weight:600">' + escapeHtml(pval) + '</div></div>'
-      + '<div><span style="font-size:.7rem;color:var(--text-muted);font-weight:700;text-transform:uppercase">총 Reporter</span><div style="font-size:.88rem;font-weight:600">' + escapeHtml(summ.n_mutations || '-') + '</div></div>'
-      + '<div><span style="font-size:.7rem;color:var(--text-muted);font-weight:700;text-transform:uppercase">Alt Read 존재</span><div style="font-size:.88rem;font-weight:600">' + escapeHtml(summ.n_nonzero_alt || '-') + '</div></div>'
-      + '<div><span style="font-size:.7rem;color:var(--text-muted);font-weight:700;text-transform:uppercase">Total Alt Reads</span><div style="font-size:.88rem;font-weight:600">' + escapeHtml(summ.total_alt_reads || '-') + '</div></div>'
+    summHtml = '<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start;padding:10px 14px;background:var(--bg);border-radius:8px;border:1px solid var(--border);margin-bottom:10px">'
+      + '<div><span style="font-size:.68rem;color:var(--text-muted);font-weight:700;text-transform:uppercase">판정</span><div style="font-size:1rem;font-weight:700;color:' + decColor + '">' + escapeHtml(decLabel) + '</div></div>'
+      + '<div><span style="font-size:.68rem;color:var(--text-muted);font-weight:700;text-transform:uppercase">P-VALUE</span><div style="font-size:.88rem;font-weight:600">' + escapeHtml(pval) + '</div></div>'
+      + '<div><span style="font-size:.68rem;color:var(--text-muted);font-weight:700;text-transform:uppercase">총 REPORTER</span><div style="font-size:.88rem;font-weight:600">' + escapeHtml(summ.n_mutations || '-') + '</div></div>'
+      + '<div><span style="font-size:.68rem;color:var(--text-muted);font-weight:700;text-transform:uppercase">ALT READ 존재</span><div style="font-size:.88rem;font-weight:600">' + escapeHtml(summ.n_nonzero_alt || '-') + '</div></div>'
+      + '<div><span style="font-size:.68rem;color:var(--text-muted);font-weight:700;text-transform:uppercase">TOTAL ALT READS</span><div style="font-size:.88rem;font-weight:600">' + escapeHtml(summ.total_alt_reads || '-') + '</div></div>'
+      // ── Thresholds used ─────────────────────────────────────────────────
+      + '<div style="margin-left:auto;padding-left:16px;border-left:1px solid var(--border);font-size:.7rem;color:var(--text-muted)">'
+      + '<div style="font-weight:700;margin-bottom:4px">임계값 (nextflow.config)</div>'
+      + '<div>p-value threshold: <strong>' + escapeHtml(String(summ._la_pvalue_threshold || 0.001)) + '</strong></div>'
+      + '<div>reads threshold: <strong>' + escapeHtml(String(summ._la_reads_threshold || 1000)) + '</strong></div>'
+      + '<div>vaf threshold: <strong>' + escapeHtml(String(summ._la_vaf_threshold || 0.1)) + '</strong></div>'
+      + '<div>n_sim: <strong>' + escapeHtml(String(summ._la_n_sim || 10000)) + '</strong></div>'
+      + '<button onclick="closeLongit();navigateTo(\'setup\');switchSetupTab(\'longitudinal\',null)" '
+      +   'style="margin-top:5px;font-size:.7rem;padding:3px 8px;border-radius:4px;border:1px solid var(--border);background:#fff;cursor:pointer;color:var(--primary);font-weight:600">'
+      +   '⚙ 임계값 설정 변경</button>'
+      + '</div>'
       + '</div>';
   }
 
@@ -8676,8 +8800,6 @@ function renderLongitResult(d) {
   }
 
   // ── Build variant map using reporters.txt columns ─────────────────────
-  // reporters.txt columns: CHROM, POS, REF, ALT, baseline_af, germline_af, followup_af, germline_status
-  // Use first source to establish baseline_af / germline_af (they are the same across followups)
   var variantMap = {};
   allSources.forEach(function(src, idx) {
     src.data.forEach(function(row) {
@@ -8688,36 +8810,64 @@ function renderLongitResult(d) {
       var key   = chrom + ':' + pos + ':' + ref + ':' + alt;
       if (!variantMap[key]) {
         variantMap[key] = {
-          chr: chrom, pos: pos, ref: ref, alt: alt,
+          chr: chrom, pos: parseInt(pos) || 0, posStr: pos, ref: ref, alt: alt,
           baseline_af: parseFloat(row.baseline_af || row.AF || 0),
           germline_af: parseFloat(row.germline_af || 0),
           germline_status: row.germline_status || '',
           followup_vafs: {}
         };
       }
-      // followup_af for each source (index = timeline position)
       variantMap[key].followup_vafs[idx] = parseFloat(row.followup_af || row.vaf || row.VAF || 0);
     });
   });
 
   var variants = Object.values(variantMap);
+
+  // ── Sort ───────────────────────────────────────────────────────────────
+  var sc = longitSortCol, sd = longitSortDir;
   variants.sort(function(a, b) {
-    var ca = a.chr.replace('chr',''), cb = b.chr.replace('chr','');
-    var na = parseInt(ca), nb = parseInt(cb);
-    if (!isNaN(na) && !isNaN(nb) && na !== nb) return na - nb;
-    if (ca !== cb) return ca.localeCompare(cb);
-    return parseInt(a.pos) - parseInt(b.pos);
+    var av, bv;
+    if (!sc) {
+      // Default: genomic order
+      var ca = a.chr.replace('chr',''), cb = b.chr.replace('chr','');
+      var na = parseInt(ca), nb = parseInt(cb);
+      if (!isNaN(na) && !isNaN(nb) && na !== nb) return na - nb;
+      if (ca !== cb) return ca.localeCompare(cb);
+      return a.pos - b.pos;
+    }
+    if (sc === 'chr')         { av = a.chr; bv = b.chr; return sd * av.localeCompare(bv); }
+    if (sc === 'pos')         { return sd * (a.pos - b.pos); }
+    if (sc === 'baseline_af') { return sd * (a.baseline_af - b.baseline_af); }
+    if (sc === 'germline_af') { return sd * (a.germline_af - b.germline_af); }
+    // followup VAF columns: sc = 'fu_N'
+    var fuIdx = parseInt((sc.match(/^fu_(\d+)$/) || [])[1]);
+    if (!isNaN(fuIdx)) {
+      av = a.followup_vafs[fuIdx] !== undefined ? a.followup_vafs[fuIdx] : -1;
+      bv = b.followup_vafs[fuIdx] !== undefined ? b.followup_vafs[fuIdx] : -1;
+      return sd * (av - bv);
+    }
+    return 0;
   });
 
   // ── Render ───────────────────────────────────────────────────────────────
-  var colCount = 4 + 2 + allSources.length + (allSources.length >= 2 ? 1 : 0); // chr+pos+ref+alt + baseline+germline + FU cols + change
+  var colCount = 4 + 2 + allSources.length + (allSources.length >= 2 ? 1 : 0);
   var html = summHtml + meta;
-  html += '<div style="overflow-x:auto"><table><thead><tr>';
-  html += '<th>Chr</th><th>Pos</th><th>Ref</th><th>Alt</th>';
-  html += '<th style="white-space:nowrap">Baseline AF</th>';
-  html += '<th style="white-space:nowrap">Germline AF</th>';
-  allSources.forEach(function(src) {
-    html += '<th style="white-space:nowrap">' + escapeHtml(src.label) + '<br><span style="font-size:.7rem;color:var(--text-muted)">' + formatDateShort(src.date) + '</span></th>';
+
+  function _thSort(label, colKey, extraStyle) {
+    var active = longitSortCol === colKey;
+    var arrow  = active ? (longitSortDir === 1 ? ' ▲' : ' ▼') : ' ⇅';
+    var style  = 'cursor:pointer;user-select:none;white-space:nowrap;' + (active ? 'color:var(--primary);' : '') + (extraStyle||'');
+    return '<th style="' + style + '" onclick="sortLongitBy(\'' + colKey + '\')">' + label + '<span style="font-size:.65rem;opacity:.6">' + arrow + '</span></th>';
+  }
+
+  html += '<div style="overflow:auto"><table><thead><tr>';
+  html += _thSort('Chr', 'chr');
+  html += _thSort('Pos', 'pos');
+  html += '<th>Ref</th><th>Alt</th>';
+  html += _thSort('Baseline AF', 'baseline_af');
+  html += _thSort('Germline AF', 'germline_af');
+  allSources.forEach(function(src, idx) {
+    html += _thSort(escapeHtml(src.label) + '<br><span style="font-size:.7rem;color:var(--text-muted)">' + formatDateShort(src.date) + '</span>', 'fu_' + idx);
   });
   if (allSources.length >= 2) html += '<th>Change</th>';
   html += '</tr></thead><tbody>';
@@ -8728,7 +8878,7 @@ function renderLongitResult(d) {
     variants.forEach(function(v) {
       html += '<tr>'
         + '<td>' + escapeHtml(v.chr) + '</td>'
-        + '<td>' + escapeHtml(v.pos) + '</td>'
+        + '<td>' + escapeHtml(v.posStr || String(v.pos)) + '</td>'
         + '<td>' + escapeHtml(v.ref) + '</td>'
         + '<td>' + escapeHtml(v.alt) + '</td>';
       // Baseline AF
