@@ -2336,9 +2336,12 @@ tbody tr:hover{background:#F8FAFC}
         <span id="reviewTitle">Variant Review</span>
         <span class="review-count" id="reviewCount">0 variants</span>
       </h2>
-      <button class="modal-close" onclick="closeReview()">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-      </button>
+      <div style="display:flex;align-items:center;gap:10px">
+        <button id="igvToggleBtn" onclick="toggleIgvPanel()" style="font-size:.75rem;padding:4px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text-muted);cursor:pointer;font-weight:600">IGV OFF</button>
+        <button class="modal-close" onclick="closeReview()">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
     </div>
     <!-- List quick-filter buttons -->
     <div class="rv-list-filter-row" id="rvListFilterRow">
@@ -2553,6 +2556,7 @@ var currentOrderType = 'baseline';
 var longitudinalEnabled = true;
 var editingOrderLongitudinal = false;
 var igvEnabled = true;
+var igvPanelOn = false;   // IGV panel off by default; toggled by user
 var hg19ViewEnabled = false;
 var hg19ChainMissing = false;
 var igvScriptPromise = null;
@@ -3888,8 +3892,12 @@ function _caseOrderTools(order) {
     + buildActionButtons(order) + '</div></div></div>';
 }
 
-function _caseOrderLogHint() {
-  return '<div class="case-log-hint">파이프라인 실행 로그 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></div>';
+function _caseOrderLogHint(orderId) {
+  return '<div class="case-log-hint" onclick="event.stopPropagation();toggleCaseLog(\'' + escapeHtml(orderId) + '\')">파이프라인 실행 로그 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></div>';
+}
+
+function _caseCardDirectClick(order) {
+  return 'openCaseOrderDirect(' + JSON.stringify(order.id) + ',' + JSON.stringify(order.status||'') + ',' + (order.has_vcf?1:0) + ',' + (order.has_qc?1:0) + ',' + JSON.stringify(order.order_type||'') + ',' + JSON.stringify(order.panel_type||'') + ')';
 }
 
 function _referenceCard(title, order, role, caseId) {
@@ -3899,16 +3907,16 @@ function _referenceCard(title, order, role, caseId) {
       + '<span class="btn btn-primary btn-sm">샘플 등록</span></div>';
   }
   var logOpen = selectedCaseLogOrderId === order.id;
-  return '<div class="reference-card case-order-card' + (logOpen ? ' log-open' : '') + '" data-order-id="' + escapeHtml(order.id) + '" onclick="toggleCaseLog(\'' + escapeHtml(order.id) + '\')"><div style="display:flex;justify-content:space-between;align-items:center"><h3>' + title + '</h3><span class="case-order-status">' + statusBadge(order.status, order) + '</span></div>'
-    + _caseOrderMeta(order) + _caseOrderTools(order) + _caseOrderProgress(order) + _caseOrderLogHint() + '</div>';
+  return '<div class="reference-card case-order-card' + (logOpen ? ' log-open' : '') + '" data-order-id="' + escapeHtml(order.id) + '" onclick="' + _caseCardDirectClick(order) + '"><div style="display:flex;justify-content:space-between;align-items:center"><h3>' + title + '</h3><span class="case-order-status">' + statusBadge(order.status, order) + '</span></div>'
+    + _caseOrderMeta(order) + _caseOrderTools(order) + _caseOrderProgress(order) + _caseOrderLogHint(order.id) + '</div>';
 }
 
 function _followupCard(order) {
   var logOpen = selectedCaseLogOrderId === order.id;
-  return '<div class="followup-item case-order-card' + (logOpen ? ' log-open' : '') + '" data-order-id="' + escapeHtml(order.id) + '" onclick="toggleCaseLog(\'' + escapeHtml(order.id) + '\')">'
+  return '<div class="followup-item case-order-card' + (logOpen ? ' log-open' : '') + '" data-order-id="' + escapeHtml(order.id) + '" onclick="' + _caseCardDirectClick(order) + '">'
     + '<div class="followup-title"><span>Follow-up #' + (order.followup_sequence || '?') + '</span><span class="case-order-status">' + statusBadge(order.status, order) + '</span></div>'
     + '<div class="followup-meta">채혈일 ' + escapeHtml(order.collected_at || '-') + '</div>'
-    + _caseOrderMeta(order) + _caseOrderTools(order) + _caseOrderProgress(order) + _caseOrderLogHint() + '</div>';
+    + _caseOrderMeta(order) + _caseOrderTools(order) + _caseOrderProgress(order) + _caseOrderLogHint(order.id) + '</div>';
 }
 
 function renderCaseDetail(data) {
@@ -4283,7 +4291,7 @@ function renderOrderTable() {
     var actions = buildActionButtons(o);
     var resultIcons = buildResultIcons(o);
     var rowClass = 'order-row' + (selectedLogOrderId === o.id ? ' selected' : '');
-    var logClick = 'toggleLog(\'' + o.id + '\',\'' + escapeHtml(o.sample_name) + '\',\'' + o.status + '\')';
+    var rowClick = 'openOrderDirect(' + JSON.stringify(o.id) + ',' + JSON.stringify(o.sample_name||'') + ',' + JSON.stringify(o.status||'') + ',' + (o.has_vcf?1:0) + ',' + (o.has_qc?1:0) + ',' + JSON.stringify(o.order_type||'') + ',' + JSON.stringify(o.panel_type||'') + ')';
     var typeBadge = '';
     if (o.order_type === 'longitudinal') typeBadge = '<span class="badge-type badge-type-longitudinal">L</span>';
     var svc = getServiceById(o.service_id || 'lymphoma');
@@ -4295,7 +4303,7 @@ function renderOrderTable() {
       ? '<td><span class="badge-type" style="margin-left:0;background:#F1F5F9;color:#475569">'
           + escapeHtml(orderSpecimenRoleLabel(o)) + '</span></td>'
       : '';
-    html += '<tr class="' + rowClass + '" data-id="' + o.id + '" data-sample="' + escapeHtml(o.sample_name) + '" data-status="' + o.status + '" onclick="' + logClick + '">'
+    html += '<tr class="' + rowClass + '" data-id="' + o.id + '" data-sample="' + escapeHtml(o.sample_name) + '" data-status="' + o.status + '" onclick="' + rowClick + '">'
       + '<td>' + escapeHtml(o.order_name || '-') + typeBadge + '</td>'
       + serviceCell
       + '<td>' + escapeHtml(o.patient_name || '-') + '</td>'
@@ -4339,6 +4347,30 @@ function loadOrders() {
   });
 }
 
+/* Open the best available result view for an order; fall back to log */
+function openOrderDirect(orderId, sampleName, status, hasVcf, hasQc, orderType, panelType) {
+  if (status === 'running' || status === 'starting') {
+    toggleLog(orderId, sampleName, status);
+    return;
+  }
+  if (orderType === 'longitudinal' && status === 'completed') {
+    openLongit(orderId);
+    return;
+  }
+  if (panelType === 'rna' && status === 'completed') {
+    if (typeof openRnaReview === 'function') openRnaReview(orderId);
+    return;
+  }
+  if (hasVcf) { openReview(orderId); return; }
+  if (hasQc)  { openQC(orderId);     return; }
+  // No result available — show log
+  toggleLog(orderId, sampleName, status);
+}
+
+function openCaseOrderDirect(orderId, status, hasVcf, hasQc, orderType, panelType) {
+  openOrderDirect(orderId, '', status, hasVcf, hasQc, orderType, panelType);
+}
+
 function buildActionButtons(order) {
   var s = order.status;
   var id = order.id;
@@ -4373,12 +4405,12 @@ function buildActionButtons(order) {
   }
 
   if (order.panel_type === 'rna' && s === 'completed') {
-    btns += '<button class="action-btn act-review" data-tip="결과 Review" onclick="event.stopPropagation();openRnaReview(\'' + id + '\')">'
+    btns += '<button class="action-btn act-review" data-tip="결과 Review" style="color:#7C3AED" onclick="event.stopPropagation();openRnaReview(\'' + id + '\')">'
       + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button>';
   }
 
   if (order.has_vcf) {
-    btns += '<button class="action-btn act-review" data-tip="결과 Review" onclick="event.stopPropagation();openReview(\'' + id + '\')">'
+    btns += '<button class="action-btn act-review" data-tip="결과 Review" style="color:#7C3AED" onclick="event.stopPropagation();openReview(\'' + id + '\')">'
       + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button>';
     if (s !== 'running') {
       btns += '<button class="action-btn" data-tip="Reannotation" style="color:var(--blue)" onclick="event.stopPropagation();reannotateOrder(\'' + id + '\')">'
@@ -4387,13 +4419,19 @@ function buildActionButtons(order) {
   }
 
   if (order.has_qc) {
-    btns += '<button class="action-btn act-qc" data-tip="QC 결과" onclick="event.stopPropagation();openQC(\'' + id + '\')">'
+    btns += '<button class="action-btn act-qc" data-tip="QC 결과" style="color:#0D9488" onclick="event.stopPropagation();openQC(\'' + id + '\')">'
       + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></button>';
   }
 
   if (order.order_type === 'longitudinal' && (s === 'completed')) {
     btns += '<button class="action-btn" data-tip="Longitudinal 결과" style="color:#7C3AED" onclick="event.stopPropagation();openLongit(\'' + id + '\')">'
       + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 17 9 11 13 14 21 6"/><polyline points="14 6 21 6 21 13"/></svg></button>';
+  }
+
+  // Log button (always available when has_log or for non-registered orders)
+  if (s !== 'registered') {
+    btns += '<button class="action-btn" data-tip="로그 보기" onclick="event.stopPropagation();toggleLog(\'' + id + '\',\'' + escapeHtml(order.sample_name||'') + '\',\'' + s + '\')">'
+      + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></svg></button>';
   }
 
   btns += '<button class="action-btn act-delete" data-tip="삭제" onclick="event.stopPropagation();deleteOrder(\'' + id + '\')">'
@@ -4969,7 +5007,11 @@ function openReview(orderId) {
   document.getElementById('reviewOverlay').classList.add('open');
   document.getElementById('reviewTableBody').innerHTML = '<tr><td colspan="24" class="empty-state"><p>데이터를 불러오는 중...</p></td></tr>';
   clearReviewFilters();
-  setupReviewIgvPane(orderId);
+  // Reset IGV toggle state to OFF when modal opens
+  igvPanelOn = false;
+  var igvBtn = document.getElementById('igvToggleBtn');
+  if (igvBtn) { igvBtn.textContent = 'IGV OFF'; igvBtn.style.color = 'var(--text-muted)'; igvBtn.style.borderColor = 'var(--border)'; }
+  setupReviewIgvPane(orderId);  // will hide IGV panel since igvPanelOn=false
   reviewLiftoverByKey = {};
   reviewLiftoverPending = null;
 
@@ -8467,11 +8509,6 @@ function openLongit(orderId) {
       showToast(d.error || 'Longitudinal 데이터를 불러올 수 없습니다.', 'error');
       return;
     }
-    // Prior followup이 없으면 시계열 비교 불가 — 모달 표시하지 않음
-    if (!d.prior_followups || d.prior_followups.length === 0) {
-      showToast('이전 Followup 결과가 없어 시계열 VAF 비교를 표시할 수 없습니다.', 'info');
-      return;
-    }
     document.getElementById('longitOverlay').classList.add('open');
     document.getElementById('longitBody').innerHTML = '';
     renderLongitResult(d);
@@ -8488,6 +8525,24 @@ function renderLongitResult(d) {
   var body = document.getElementById('longitBody');
   document.getElementById('longitTitle').textContent = 'Longitudinal Analysis — ' + (d.order_name || d.sample_name);
 
+  // ── Summary box ─────────────────────────────────────────────────────────
+  var summ = d.current_followup && d.current_followup.summary;
+  var summHtml = '';
+  if (summ) {
+    var decision = (summ.decision || '').toLowerCase();
+    var decColor = decision === 'positive' ? '#EF4444' : decision === 'negative' ? '#10B981' : 'var(--text-muted)';
+    var decLabel = decision === 'positive' ? '양성 (ctDNA 검출됨)' : decision === 'negative' ? '음성 (ctDNA 미검출)' : decision || '-';
+    var pval = summ.pvalue ? parseFloat(summ.pvalue).toExponential(2) : '-';
+    summHtml = '<div style="display:flex;gap:16px;flex-wrap:wrap;padding:12px 16px;background:var(--bg);border-radius:8px;border:1px solid var(--border);margin-bottom:14px">'
+      + '<div><span style="font-size:.7rem;color:var(--text-muted);font-weight:700;text-transform:uppercase">판정</span><div style="font-size:1rem;font-weight:700;color:' + decColor + '">' + escapeHtml(decLabel) + '</div></div>'
+      + '<div><span style="font-size:.7rem;color:var(--text-muted);font-weight:700;text-transform:uppercase">p-value</span><div style="font-size:.88rem;font-weight:600">' + escapeHtml(pval) + '</div></div>'
+      + '<div><span style="font-size:.7rem;color:var(--text-muted);font-weight:700;text-transform:uppercase">총 Reporter</span><div style="font-size:.88rem;font-weight:600">' + escapeHtml(summ.n_mutations || '-') + '</div></div>'
+      + '<div><span style="font-size:.7rem;color:var(--text-muted);font-weight:700;text-transform:uppercase">Alt Read 존재</span><div style="font-size:.88rem;font-weight:600">' + escapeHtml(summ.n_nonzero_alt || '-') + '</div></div>'
+      + '<div><span style="font-size:.7rem;color:var(--text-muted);font-weight:700;text-transform:uppercase">Total Alt Reads</span><div style="font-size:.88rem;font-weight:600">' + escapeHtml(summ.total_alt_reads || '-') + '</div></div>'
+      + '</div>';
+  }
+
+  // ── Meta ────────────────────────────────────────────────────────────────
   var meta = '<div class="longit-meta">';
   if (d.baseline) meta += '<div class="longit-meta-item"><strong>Baseline:</strong> ' + escapeHtml(d.baseline.order_name) + ' (' + escapeHtml(d.baseline.sample_name) + ')</div>';
   meta += '<div class="longit-meta-item"><strong>Current Followup:</strong> ' + escapeHtml(d.current_followup.order_name) + ' (' + escapeHtml(d.current_followup.sample_name) + ')</div>';
@@ -8496,39 +8551,73 @@ function renderLongitResult(d) {
   }
   meta += '</div>';
 
+  // ── Build data sources list (prior first, current last) ─────────────────
   var allSources = [];
   if (d.prior_followups) {
     d.prior_followups.forEach(function(fu) {
-      if (fu.data) allSources.push({ label: fu.order_name || fu.sample_name, sample: fu.sample_name, date: fu.created_at, data: fu.data });
+      if (fu.data) allSources.push({
+        label: fu.order_name || fu.sample_name,
+        date: fu.created_at,
+        data: fu.data,
+        summary: fu.summary || null
+      });
     });
   }
   if (d.current_followup && d.current_followup.data) {
-    allSources.push({ label: d.current_followup.order_name || d.current_followup.sample_name, sample: d.current_followup.sample_name, date: d.current_followup.created_at, data: d.current_followup.data });
+    allSources.push({
+      label: d.current_followup.order_name || d.current_followup.sample_name,
+      date: d.current_followup.created_at,
+      data: d.current_followup.data,
+      summary: d.current_followup.summary || null
+    });
   }
 
   if (allSources.length === 0) {
-    body.innerHTML = meta + '<p style="text-align:center;color:var(--text-muted);padding:40px">Longitudinal 분석 결과가 아직 없습니다.</p>';
+    body.innerHTML = summHtml + meta + '<p style="text-align:center;color:var(--text-muted);padding:40px">분석 결과 파일이 없습니다. 분석이 완료된 후 다시 확인하세요.</p>';
     return;
   }
 
+  // ── Build variant map using reporters.txt columns ─────────────────────
+  // reporters.txt columns: CHROM, POS, REF, ALT, baseline_af, germline_af, followup_af, germline_status
+  // Use first source to establish baseline_af / germline_af (they are the same across followups)
   var variantMap = {};
   allSources.forEach(function(src, idx) {
     src.data.forEach(function(row) {
-      var key = (row.chr || row.CHROM || '') + ':' + (row.pos || row.POS || '') + ':' + (row.ref || row.REF || '') + ':' + (row.alt || row.ALT || '');
+      var chrom = row.CHROM || row.chr || '';
+      var pos   = row.POS   || row.pos || '';
+      var ref   = row.REF   || row.ref || '';
+      var alt   = row.ALT   || row.alt || '';
+      var key   = chrom + ':' + pos + ':' + ref + ':' + alt;
       if (!variantMap[key]) {
-        variantMap[key] = { chr: row.chr || row.CHROM || '', pos: row.pos || row.POS || '', ref: row.ref || row.REF || '', alt: row.alt || row.ALT || '', gene: row.gene || row.GENE || '', vafs: {} };
+        variantMap[key] = {
+          chr: chrom, pos: pos, ref: ref, alt: alt,
+          baseline_af: parseFloat(row.baseline_af || row.AF || 0),
+          germline_af: parseFloat(row.germline_af || 0),
+          germline_status: row.germline_status || '',
+          followup_vafs: {}
+        };
       }
-      var vaf = parseFloat(row.vaf || row.VAF || row.followup_vaf || 0);
-      variantMap[key].vafs[idx] = vaf;
+      // followup_af for each source (index = timeline position)
+      variantMap[key].followup_vafs[idx] = parseFloat(row.followup_af || row.vaf || row.VAF || 0);
     });
   });
 
   var variants = Object.values(variantMap);
-  variants.sort(function(a, b) { return a.chr.localeCompare(b.chr) || (parseInt(a.pos) - parseInt(b.pos)); });
+  variants.sort(function(a, b) {
+    var ca = a.chr.replace('chr',''), cb = b.chr.replace('chr','');
+    var na = parseInt(ca), nb = parseInt(cb);
+    if (!isNaN(na) && !isNaN(nb) && na !== nb) return na - nb;
+    if (ca !== cb) return ca.localeCompare(cb);
+    return parseInt(a.pos) - parseInt(b.pos);
+  });
 
-  var html = meta;
+  // ── Render ───────────────────────────────────────────────────────────────
+  var colCount = 4 + 2 + allSources.length + (allSources.length >= 2 ? 1 : 0); // chr+pos+ref+alt + baseline+germline + FU cols + change
+  var html = summHtml + meta;
   html += '<div style="overflow-x:auto"><table><thead><tr>';
-  html += '<th>Chr</th><th>Pos</th><th>Ref</th><th>Alt</th><th>Gene</th>';
+  html += '<th>Chr</th><th>Pos</th><th>Ref</th><th>Alt</th>';
+  html += '<th style="white-space:nowrap">Baseline AF</th>';
+  html += '<th style="white-space:nowrap">Germline AF</th>';
   allSources.forEach(function(src) {
     html += '<th style="white-space:nowrap">' + escapeHtml(src.label) + '<br><span style="font-size:.7rem;color:var(--text-muted)">' + formatDateShort(src.date) + '</span></th>';
   });
@@ -8536,18 +8625,31 @@ function renderLongitResult(d) {
   html += '</tr></thead><tbody>';
 
   if (variants.length === 0) {
-    html += '<tr><td colspan="' + (5 + allSources.length + (allSources.length >= 2 ? 1 : 0)) + '" class="empty-state"><p>변이가 없습니다.</p></td></tr>';
+    html += '<tr><td colspan="' + colCount + '" class="empty-state"><p>변이가 없습니다.</p></td></tr>';
   } else {
     variants.forEach(function(v) {
-      html += '<tr><td>' + escapeHtml(v.chr) + '</td><td>' + escapeHtml(v.pos) + '</td><td>' + escapeHtml(v.ref) + '</td><td>' + escapeHtml(v.alt) + '</td><td>' + escapeHtml(v.gene) + '</td>';
+      html += '<tr>'
+        + '<td>' + escapeHtml(v.chr) + '</td>'
+        + '<td>' + escapeHtml(v.pos) + '</td>'
+        + '<td>' + escapeHtml(v.ref) + '</td>'
+        + '<td>' + escapeHtml(v.alt) + '</td>';
+      // Baseline AF
+      var baf = v.baseline_af;
+      html += '<td style="color:var(--blue);font-weight:600">' + (baf * 100).toFixed(2) + '%</td>';
+      // Germline AF
+      var gaf = v.germline_af;
+      var gColor = gaf > 0.01 ? 'var(--red)' : 'var(--text-muted)';
+      html += '<td style="color:' + gColor + '">' + (gaf * 100).toFixed(2) + '%</td>';
+      // Followup AF per timepoint
       allSources.forEach(function(src, idx) {
-        var val = v.vafs[idx];
+        var val = v.followup_vafs[idx];
         var display = val !== undefined ? (val * 100).toFixed(2) + '%' : '-';
-        var color = val !== undefined ? (val > 0.05 ? 'var(--red)' : val > 0.01 ? 'var(--yellow)' : 'var(--green)') : 'var(--text-muted)';
+        var color = val !== undefined ? (val > 0.05 ? 'var(--red)' : val > 0.01 ? '#D97706' : val > 0 ? 'var(--green)' : 'var(--text-muted)') : 'var(--text-muted)';
         html += '<td style="color:' + color + ';font-weight:600">' + display + '</td>';
       });
+      // Change column (first vs last followup)
       if (allSources.length >= 2) {
-        var first = v.vafs[0], last = v.vafs[allSources.length - 1];
+        var first = v.followup_vafs[0], last = v.followup_vafs[allSources.length - 1];
         if (first !== undefined && last !== undefined) {
           var diff = last - first;
           var arrow = diff > 0.001 ? '<span style="color:var(--red)">&#9650; +' + (diff * 100).toFixed(2) + '%</span>'
@@ -8689,12 +8791,39 @@ function teardownIgvBrowser() {
   if (locusEl) locusEl.value = '';
 }
 
+function toggleIgvPanel() {
+  igvPanelOn = !igvPanelOn;
+  var btn = document.getElementById('igvToggleBtn');
+  if (btn) {
+    if (igvPanelOn) {
+      btn.textContent = 'IGV ON';
+      btn.style.color = 'var(--primary)';
+      btn.style.borderColor = 'var(--primary)';
+    } else {
+      btn.textContent = 'IGV OFF';
+      btn.style.color = 'var(--text-muted)';
+      btn.style.borderColor = 'var(--border)';
+    }
+  }
+  if (igvPanelOn && reviewOrderId) {
+    setupReviewIgvPane(reviewOrderId);
+  } else {
+    var right = document.getElementById('reviewRight');
+    var splitter = document.getElementById('reviewSplitter');
+    var left = document.getElementById('reviewLeft');
+    if (right) right.classList.add('hidden');
+    if (splitter) splitter.classList.add('hidden');
+    if (left) { left.classList.add('full'); left.style.flex = ''; }
+    teardownIgvBrowser();
+  }
+}
+
 function setupReviewIgvPane(orderId) {
   var right = document.getElementById('reviewRight');
   var left = document.getElementById('reviewLeft');
   var splitter = document.getElementById('reviewSplitter');
   if (!right || !left) return;
-  if (!igvEnabled) {
+  if (!igvEnabled || !igvPanelOn) {
     right.classList.add('hidden');
     if (splitter) splitter.classList.add('hidden');
     left.classList.add('full');

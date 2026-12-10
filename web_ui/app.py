@@ -6649,21 +6649,39 @@ def api_longitudinal_data(order_id):
     if order.get("order_type") != "longitudinal":
         return jsonify({"error": "Not a longitudinal order"}), 400
 
-    def _parse_longit_csv(filepath):
+    def _parse_reporters_txt(filepath):
+        """Load _selected_baseline_reporters.txt (TSV) for per-variant VAF data."""
         if not os.path.isfile(filepath):
             return None
         rows = []
         with open(filepath, "r", errors="replace") as fh:
-            reader = csv.DictReader(fh)
+            reader = csv.DictReader(fh, delimiter="\t")
             for r in reader:
                 rows.append(r)
-        return rows
+        return rows or None
+
+    def _parse_summary_csv(filepath):
+        """Load _longitudinal_analysis.csv (sample-level summary: decision, pvalue, …)."""
+        if not os.path.isfile(filepath):
+            return None
+        with open(filepath, "r", errors="replace") as fh:
+            reader = csv.DictReader(fh)
+            rows = list(reader)
+        return rows[0] if rows else None
 
     sample = order["sample_name"]
-    longit_candidates = _glob_in_order_results(
+
+    # Per-variant reporters data for current followup
+    rep_candidates = _glob_in_order_results(
+        order, os.path.join("**", f"{sample}_selected_baseline_reporters.txt")
+    )
+    current_data = _parse_reporters_txt(rep_candidates[0]) if rep_candidates else None
+
+    # Sample-level summary (decision/pvalue) for current followup
+    summ_candidates = _glob_in_order_results(
         order, os.path.join("**", f"{sample}_longitudinal_analysis.csv")
     )
-    current_data = _parse_longit_csv(longit_candidates[0]) if longit_candidates else None
+    current_summary = _parse_summary_csv(summ_candidates[0]) if summ_candidates else None
 
     followup_ids = [fid.strip() for fid in (order.get("followup_order_ids") or "").split(",") if fid.strip()]
     prior_followups = []
@@ -6674,9 +6692,13 @@ def api_longitudinal_data(order_id):
         forder = dict_from_row(frow)
         fsample = forder["sample_name"]
         fc = _glob_in_order_results(
+            forder, os.path.join("**", f"{fsample}_selected_baseline_reporters.txt")
+        )
+        fdata = _parse_reporters_txt(fc[0]) if fc else None
+        fs = _glob_in_order_results(
             forder, os.path.join("**", f"{fsample}_longitudinal_analysis.csv")
         )
-        fdata = _parse_longit_csv(fc[0]) if fc else None
+        fsummary = _parse_summary_csv(fs[0]) if fs else None
         if fdata:
             prior_followups.append({
                 "order_id": fid,
@@ -6684,6 +6706,7 @@ def api_longitudinal_data(order_id):
                 "sample_name": fsample,
                 "created_at": forder["created_at"],
                 "data": fdata,
+                "summary": fsummary,
             })
 
     baseline_id = order.get("baseline_order_id", "")
@@ -6705,6 +6728,7 @@ def api_longitudinal_data(order_id):
             "sample_name": sample,
             "created_at": order.get("created_at", ""),
             "data": current_data,
+            "summary": current_summary,
         },
         "prior_followups": prior_followups,
     })
