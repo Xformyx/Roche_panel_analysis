@@ -8811,27 +8811,109 @@ function renderLongitResult(d) {
   var summ = d.current_followup && d.current_followup.summary;
   var summHtml = '';
   if (summ) {
-    var decision = (summ.decision || '').toLowerCase();
-    var decColor = decision === 'positive' ? '#EF4444' : decision === 'negative' ? '#10B981' : 'var(--text-muted)';
-    var decLabel = decision === 'positive' ? '양성 (ctDNA 검출됨)' : decision === 'negative' ? '음성 (ctDNA 미검출)' : decision || '-';
-    var pval = summ.pvalue ? parseFloat(summ.pvalue).toExponential(2) : '-';
-    summHtml = '<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start;padding:10px 14px;background:var(--bg);border-radius:8px;border:1px solid var(--border);margin-bottom:10px">'
-      + '<div><span style="font-size:.68rem;color:var(--text-muted);font-weight:700;text-transform:uppercase">판정</span><div style="font-size:1rem;font-weight:700;color:' + decColor + '">' + escapeHtml(decLabel) + '</div></div>'
-      + '<div><span style="font-size:.68rem;color:var(--text-muted);font-weight:700;text-transform:uppercase">P-VALUE</span><div style="font-size:.88rem;font-weight:600">' + escapeHtml(pval) + '</div></div>'
-      + '<div><span style="font-size:.68rem;color:var(--text-muted);font-weight:700;text-transform:uppercase">총 REPORTER</span><div style="font-size:.88rem;font-weight:600">' + escapeHtml(summ.n_mutations || '-') + '</div></div>'
-      + '<div><span style="font-size:.68rem;color:var(--text-muted);font-weight:700;text-transform:uppercase">ALT READ 존재</span><div style="font-size:.88rem;font-weight:600">' + escapeHtml(summ.n_nonzero_alt || '-') + '</div></div>'
-      + '<div><span style="font-size:.68rem;color:var(--text-muted);font-weight:700;text-transform:uppercase">TOTAL ALT READS</span><div style="font-size:.88rem;font-weight:600">' + escapeHtml(summ.total_alt_reads || '-') + '</div></div>'
-      // ── Thresholds used ─────────────────────────────────────────────────
-      + '<div style="margin-left:auto;padding-left:16px;border-left:1px solid var(--border);font-size:.7rem;color:var(--text-muted)">'
-      + '<div style="font-weight:700;margin-bottom:4px">임계값 (nextflow.config)</div>'
-      + '<div>p-value threshold: <strong>' + escapeHtml(String(summ._la_pvalue_threshold || 0.001)) + '</strong></div>'
-      + '<div>reads threshold: <strong>' + escapeHtml(String(summ._la_reads_threshold || 1000)) + '</strong></div>'
-      + '<div>vaf threshold: <strong>' + escapeHtml(String(summ._la_vaf_threshold || 0.1)) + '</strong></div>'
-      + '<div>n_sim: <strong>' + escapeHtml(String(summ._la_n_sim || 10000)) + '</strong></div>'
-      + '<button onclick="closeLongit();navigateTo(\'setup\');switchSetupTab(\'longitudinal\',null)" '
-      +   'style="margin-top:5px;font-size:.7rem;padding:3px 8px;border-radius:4px;border:1px solid var(--border);background:#fff;cursor:pointer;color:var(--primary);font-weight:600">'
-      +   '⚙ 임계값 설정 변경</button>'
+    var decision   = (summ.decision || '').toLowerCase();
+    var isPos      = decision === 'positive';
+    var isNeg      = decision === 'negative';
+    var decColor   = isPos ? '#DC2626' : isNeg ? '#059669' : 'var(--text-muted)';
+    var decBg      = isPos ? '#FEF2F2' : isNeg ? '#F0FDF4' : 'var(--bg)';
+    var decBorder  = isPos ? '#FCA5A5' : isNeg ? '#86EFAC' : 'var(--border)';
+    var decIcon    = isPos ? '🔴' : isNeg ? '🟢' : '⚪';
+    var decLabel   = isPos ? '양성 (ctDNA 검출됨)' : isNeg ? '음성 (ctDNA 미검출)' : decision || '미결정';
+
+    var pvalRaw    = parseFloat(summ.pvalue || 0);
+    var pvalStr    = pvalRaw ? pvalRaw.toExponential(2) : '-';
+    var pvalThresh = parseFloat(summ._la_pvalue_threshold || 0.001);
+    var pvalPass   = pvalRaw && pvalRaw < pvalThresh;
+    var pvalColor  = pvalPass ? '#DC2626' : '#059669';
+
+    var nMut       = parseInt(summ.n_mutations || 0);
+    var nNonzero   = parseInt(summ.n_nonzero_alt || 0);
+    var totalAlt   = parseInt(summ.total_alt_reads || 0);
+    var bgRate     = parseFloat(summ.background_rate || 0);
+    var infReads   = parseInt(summ.informative_reads || 0);
+    var expectedAlt = bgRate && infReads ? Math.round(bgRate * infReads) : null;
+    var foldEnrich  = (expectedAlt && expectedAlt > 0) ? (totalAlt / expectedAlt) : null;
+    var detRate     = nMut > 0 ? (nNonzero / nMut * 100).toFixed(1) : '-';
+
+    // ── Evidence bar: observed vs expected ──────────────────────────────
+    var evidenceHtml = '';
+    if (expectedAlt !== null) {
+      var barMax     = Math.max(totalAlt, expectedAlt) * 1.1;
+      var obsPct     = Math.min(100, totalAlt / barMax * 100).toFixed(1);
+      var expPct     = Math.min(100, expectedAlt / barMax * 100).toFixed(1);
+      var barObsColor = isPos ? '#EF4444' : '#10B981';
+      evidenceHtml =
+        '<div style="margin-top:10px;padding-top:10px;border-top:1px solid ' + decBorder + '">'
+        + '<div style="font-size:.7rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;margin-bottom:6px">판정 근거 — 관측 vs 기대 Alt Read 비교</div>'
+        // Observed bar
+        + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">'
+        +   '<span style="font-size:.72rem;width:90px;text-align:right;color:' + barObsColor + ';font-weight:700">관측 (실제)</span>'
+        +   '<div style="flex:1;background:#E5E7EB;border-radius:3px;height:14px;overflow:hidden">'
+        +     '<div style="width:' + obsPct + '%;height:100%;background:' + barObsColor + ';border-radius:3px"></div>'
+        +   '</div>'
+        +   '<span style="font-size:.78rem;font-weight:700;color:' + barObsColor + ';min-width:60px">' + totalAlt.toLocaleString() + ' reads</span>'
+        + '</div>'
+        // Expected bar
+        + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">'
+        +   '<span style="font-size:.72rem;width:90px;text-align:right;color:#6B7280">기대 (배경잡음)</span>'
+        +   '<div style="flex:1;background:#E5E7EB;border-radius:3px;height:14px;overflow:hidden">'
+        +     '<div style="width:' + expPct + '%;height:100%;background:#9CA3AF;border-radius:3px"></div>'
+        +   '</div>'
+        +   '<span style="font-size:.78rem;color:#6B7280;min-width:60px">~' + expectedAlt.toLocaleString() + ' reads</span>'
+        + '</div>'
+        // Fold / Stats row
+        + '<div style="display:flex;gap:16px;flex-wrap:wrap;font-size:.72rem;color:var(--text-muted)">'
+        + (foldEnrich !== null
+            ? '<span>배경 대비: <strong style="color:' + (foldEnrich > 3 ? '#DC2626':'#059669') + '">' + foldEnrich.toFixed(1) + '× 과잉 검출</strong></span>'
+            : '')
+        + '<span>Background rate: <strong>' + (bgRate ? bgRate.toExponential(2) : '-') + '</strong></span>'
+        + '<span>Informative reads: <strong>' + (infReads ? infReads.toLocaleString() : '-') + '</strong></span>'
+        + '</div>'
+        + '</div>';
+    }
+
+    // ── Reporter detection summary ───────────────────────────────────────
+    var reporterBarPct = nMut > 0 ? (nNonzero / nMut * 100).toFixed(1) : 0;
+    var reporterHtml =
+      '<div style="margin-top:10px;padding-top:10px;border-top:1px solid ' + decBorder + '">'
+      + '<div style="font-size:.7rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;margin-bottom:5px">Reporter 검출률</div>'
+      + '<div style="display:flex;align-items:center;gap:8px">'
+      +   '<div style="flex:1;background:#E5E7EB;border-radius:3px;height:10px;overflow:hidden">'
+      +     '<div style="width:' + reporterBarPct + '%;height:100%;background:' + (isPos ? '#EF4444' : '#10B981') + ';border-radius:3px"></div>'
+      +   '</div>'
+      +   '<span style="font-size:.78rem;font-weight:700;white-space:nowrap">'
+      +     escapeHtml(String(nNonzero)) + ' / ' + escapeHtml(String(nMut)) + '개 (' + detRate + '%)'
+      +   '</span>'
       + '</div>'
+      + '<div style="font-size:.7rem;color:var(--text-muted);margin-top:3px">Followup에서 1개 이상 Alt read가 관측된 Reporter 수</div>'
+      + '</div>';
+
+    // ── P-value vs threshold ─────────────────────────────────────────────
+    var pvalHtml =
+      '<div style="display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid ' + decBorder + '">'
+      + '<span style="font-size:.7rem;font-weight:700;color:var(--text-muted);text-transform:uppercase">Monte Carlo p-value</span>'
+      + '<span style="font-size:1rem;font-weight:800;color:' + pvalColor + '">' + pvalStr + '</span>'
+      + '<span style="font-size:.8rem;color:var(--text-muted)">'
+      +   (pvalPass ? '&lt; ' + pvalThresh + ' 임계값 → <strong style="color:#DC2626">양성</strong>' : '&geq; ' + pvalThresh + ' 임계값 → <strong style="color:#059669">음성</strong>')
+      + '</span>'
+      + '<span style="margin-left:auto;font-size:.7rem;color:var(--text-muted)">n_sim=' + escapeHtml(String(summ._la_n_sim || 10000)) + '</span>'
+      + '</div>';
+
+    summHtml =
+      '<div style="background:' + decBg + ';border:1px solid ' + decBorder + ';border-radius:10px;padding:14px 18px;margin-bottom:12px">'
+      // Header row: verdict + settings link
+      + '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">'
+      +   '<div style="font-size:1.15rem;font-weight:800;color:' + decColor + '">' + decIcon + ' ' + escapeHtml(decLabel) + '</div>'
+      +   '<button onclick="closeLongit();navigateTo(\'setup\');switchSetupTab(\'longitudinal\',null)" '
+      +     'style="font-size:.7rem;padding:3px 10px;border-radius:5px;border:1px solid var(--border);background:#fff;cursor:pointer;color:var(--primary);font-weight:600">'
+      +     '⚙ 임계값 설정</button>'
+      + '</div>'
+      // Evidence bar
+      + evidenceHtml
+      // Reporter bar
+      + reporterHtml
+      // P-value
+      + pvalHtml
       + '</div>';
   }
 
