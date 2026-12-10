@@ -3986,8 +3986,13 @@ function loadCaseInlineLog(orderId) {
     var text = r.success ? (r.logs || '아직 생성된 로그가 없습니다.') : ('[오류] ' + (r.error || '로그를 불러오지 못했습니다.'));
     caseLogCache[orderId] = text;
     var wasAtBottom = currentBody.scrollHeight - currentBody.scrollTop - currentBody.clientHeight < 40;
+    var savedScrollTop = currentBody.scrollTop;
     currentBody.textContent = text;
-    if (wasAtBottom) currentBody.scrollTop = currentBody.scrollHeight;
+    if (wasAtBottom) {
+      currentBody.scrollTop = currentBody.scrollHeight;
+    } else {
+      currentBody.scrollTop = savedScrollTop;
+    }
   }).catch(function() {
     var currentBody = document.getElementById('caseInlineLogBody');
     if (currentBody && selectedCaseLogOrderId === orderId) currentBody.textContent = '[오류] 로그 요청에 실패했습니다.';
@@ -7093,8 +7098,13 @@ function loadLog(orderId) {
     snap.textContent = reg + meta;
     showOrderOwnerEditor(orderId, r.owner_user_id || '', r.case_id || '');
     var wasAtBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 50;
+    var savedScrollTop = body.scrollTop;
     body.textContent = r.logs || '';
-    if (wasAtBottom) body.scrollTop = body.scrollHeight;
+    if (wasAtBottom) {
+      body.scrollTop = body.scrollHeight;
+    } else {
+      body.scrollTop = savedScrollTop;
+    }
   }).catch(function(e) {
     var body = document.getElementById('logBody');
     if (body && selectedLogOrderId === orderId) {
