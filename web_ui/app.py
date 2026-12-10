@@ -6062,7 +6062,13 @@ def api_qc_report_txt(order_id):
 
 @app.route("/api/orders/<order_id>/vcf_data")
 def api_vcf_data(order_id):
-    """Parse the VariantsToTable annotated txt and return JSON for the review table."""
+    """Parse the VariantsToTable annotated txt and return JSON for the review table.
+
+    For longitudinal (Followup) orders the response is built from
+    *_selected_baseline_reporters.txt* so the review shows the 185 monitored
+    reporters (Baseline AF / Germline AF / Followup AF) rather than the
+    de-novo VarDict output.  Pass ?mode=vardict to force the VarDict view.
+    """
     db = get_db()
     row = db.execute("SELECT * FROM orders WHERE id=?", (order_id,)).fetchone()
     if not row:
@@ -6070,6 +6076,80 @@ def api_vcf_data(order_id):
     order = dict_from_row(row)
     sample = order["sample_name"]
 
+    # ── Longitudinal Followup: serve reporters.txt ──────────────────────────
+    from flask import request as _req
+    if order.get("order_type") == "longitudinal" and _req.args.get("mode") != "vardict":
+        rep_cands = _glob_in_order_results(
+            order, os.path.join("**", f"{sample}_selected_baseline_reporters.txt")
+        )
+        summ_cands = _glob_in_order_results(
+            order, os.path.join("**", f"{sample}_longitudinal_analysis.csv")
+        )
+        if not rep_cands:
+            # Fall through to VarDict view if reporters file doesn't exist yet
+            pass
+        else:
+            reporter_cols = [
+                "CHROM", "POS", "REF", "ALT",
+                "BASELINE_AF", "BASELINE_ALT", "BASELINE_DP",
+                "GERMLINE_AF", "GERMLINE_STATUS",
+                "AF",           # = followup_af  (re-uses existing AF filter)
+                "FOLLOWUP_ALT", "FOLLOWUP_DP",
+                "BLOCKLIST_STATUS", "FILTER",
+            ]
+            # Load sample-level summary (pvalue / decision)
+            longit_summary = {}
+            if summ_cands:
+                try:
+                    with open(summ_cands[0]) as _sf:
+                        _sr = list(csv.DictReader(_sf))
+                        if _sr:
+                            longit_summary = _sr[0]
+                except Exception:
+                    pass
+
+            rows_out = []
+            try:
+                with open(rep_cands[0], "r", errors="replace") as fh:
+                    reader = csv.DictReader(fh, delimiter="\t")
+                    for r in reader:
+                        rec = {
+                            "CHROM":            r.get("CHROM", ""),
+                            "POS":              r.get("POS", ""),
+                            "REF":              r.get("REF", ""),
+                            "ALT":              r.get("ALT", ""),
+                            "BASELINE_AF":      r.get("baseline_af", ""),
+                            "BASELINE_ALT":     r.get("baseline_alt", ""),
+                            "BASELINE_DP":      str(int(float(r.get("baseline_ref","0") or 0)
+                                                        + int(float(r.get("baseline_alt","0") or 0))),),
+                            "GERMLINE_AF":      r.get("germline_af", ""),
+                            "GERMLINE_STATUS":  r.get("germline_status", ""),
+                            "AF":               r.get("followup_af", ""),   # used by AF filter
+                            "FOLLOWUP_ALT":     r.get("followup_alt", ""),
+                            "FOLLOWUP_DP":      r.get("followup_dp", ""),
+                            "BLOCKLIST_STATUS": r.get("blocklist_status", ""),
+                            "FILTER":           r.get("FILTER", ""),
+                            "_list_tag":        "",
+                        }
+                        rows_out.append(rec)
+            except Exception as e:
+                return jsonify({"error": str(e)}), 500
+
+            return jsonify({
+                "success":          True,
+                "columns":          reporter_cols,
+                "data":             rows_out,
+                "order_id":         order_id,
+                "sample_name":      sample,
+                "order_name":       order.get("order_name", ""),
+                "reference":        order.get("reference") or "hg38",
+                "total":            len(rows_out),
+                "blacklisted_count": 0,
+                "view_mode":        "reporters",
+                "longit_summary":   longit_summary,
+            })
+
+    # ── Normal (or forced VarDict) view ─────────────────────────────────────
     candidates = _glob_in_order_results(order, os.path.join("**", f"{sample}*annotated*vcf.txt"))
     if not candidates:
         return jsonify({"error": "No annotated VCF table found"}), 404

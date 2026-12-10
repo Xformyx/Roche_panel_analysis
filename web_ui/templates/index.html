@@ -4987,8 +4987,16 @@ var colLabels = {
   HGVS_C:'HGVS.c', HGVS_P:'HGVS.p', HGVS_G:'HGVS.g',
   AF:'VAF', DP:'Depth', VD:'Var Depth', HIAF:'Hi-AF', MQ:'MQ',
   GT:'Genotype', DUPRATE:'Dup Rate',
-  FILTER:'Filter', TYPE:'Type', QUAL:'Qual', ID:'ID', DBSNP_COMMON:'dbSNP'
+  FILTER:'Filter', TYPE:'Type', QUAL:'Qual', ID:'ID', DBSNP_COMMON:'dbSNP',
+  // Longitudinal reporter columns
+  BASELINE_AF:'Baseline AF', BASELINE_ALT:'Baseline Alt', BASELINE_DP:'Baseline DP',
+  GERMLINE_AF:'Germline AF', GERMLINE_STATUS:'Germline Status',
+  FOLLOWUP_ALT:'FU Alt Reads', FOLLOWUP_DP:'FU Depth',
+  BLOCKLIST_STATUS:'Blocklist'
 };
+
+var reviewViewMode = '';   // '' = normal VarDict, 'reporters' = longitudinal reporters
+var reviewLongitSummary = null;
 
 // Chromosome → RefSeq NC accession (hg19/GRCh37) for HGVS.g in hg19 view
 var NC_HG19 = {
@@ -5019,18 +5027,24 @@ function openReview(orderId) {
   reviewListFilter = '';
   setRvListFilter('');
 
-  apiFetch('/api/orders/' + orderId + '/vcf_data').then(function(r) {
+  var vcfUrl = '/api/orders/' + orderId + '/vcf_data';
+  apiFetch(vcfUrl).then(function(r) {
     if (!r.success) { showToast(r.error || '데이터를 불러올 수 없습니다.', 'error'); return; }
     reviewAllData = r.data;
     reviewColumns = r.columns;
     reviewSampleName = r.sample_name;
     reviewOrderId = orderId;
+    reviewViewMode = r.view_mode || '';
+    reviewLongitSummary = r.longit_summary || null;
     // Default ASSEMBLY to the order's analysis reference (hg19 runs must open as hg19)
     initReviewAssemblyForOrder(r.reference || 'hg38');
     document.getElementById('reviewTitle').textContent = r.order_name || r.sample_name;
     document.getElementById('reviewDlBtn').onclick = function() {
       window.open('/api/orders/' + orderId + '/download/txt', '_blank');
     };
+
+    // Reporter mode: show summary banner + VarDict toggle; hide whitelist/blacklist controls
+    _applyReviewViewMode(orderId, r);
 
     // Update BL button count
     var blBtn = document.getElementById('rvListBtn-blacklist');
@@ -5057,7 +5071,76 @@ function closeReview() {
   document.getElementById('reviewOverlay').classList.remove('open');
   reviewAllData = [];
   reviewFilteredData = [];
+  reviewViewMode = '';
+  reviewLongitSummary = null;
+  // Remove any reporter summary banner
+  var banner = document.getElementById('reviewReporterBanner');
+  if (banner) banner.remove();
   teardownIgvBrowser();
+}
+
+/* Apply UI changes depending on reporter vs VarDict view mode */
+function _applyReviewViewMode(orderId, apiResp) {
+  // Remove existing banner
+  var old = document.getElementById('reviewReporterBanner');
+  if (old) old.remove();
+
+  var filterRow = document.getElementById('rvListFilterRow');
+  if (apiResp.view_mode === 'reporters') {
+    // Hide whitelist/blacklist quick-filter buttons (not applicable)
+    if (filterRow) filterRow.style.display = 'none';
+
+    // Build summary banner
+    var s = apiResp.longit_summary || {};
+    var decision = (s.decision || '').toLowerCase();
+    var decColor = decision === 'positive' ? '#EF4444' : decision === 'negative' ? '#10B981' : '#94A3B8';
+    var decLabel = decision === 'positive' ? '양성 (ctDNA 검출됨)' : decision === 'negative' ? '음성 (ctDNA 미검출)' : decision || '-';
+    var pval = s.pvalue ? parseFloat(s.pvalue).toExponential(2) : '-';
+
+    var banner = document.createElement('div');
+    banner.id = 'reviewReporterBanner';
+    banner.style.cssText = 'display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:8px 20px;background:#F0FDF4;border-bottom:1px solid #BBF7D0;font-size:.8rem';
+    banner.innerHTML =
+      '<span style="font-weight:700;color:#15803D">📊 Longitudinal Reporter 보기</span>'
+      + '<span>판정: <strong style="color:' + decColor + '">' + escapeHtml(decLabel) + '</strong></span>'
+      + '<span>p-value: <strong>' + escapeHtml(pval) + '</strong></span>'
+      + '<span>Reporter: <strong>' + escapeHtml(s.n_mutations || '-') + '</strong></span>'
+      + '<span>Alt Read 존재: <strong>' + escapeHtml(s.n_nonzero_alt || '-') + '</strong></span>'
+      + '<span style="margin-left:auto">'
+      + '<button onclick="openReviewVardict(' + JSON.stringify(orderId) + ')" style="font-size:.73rem;padding:3px 10px;border-radius:5px;border:1px solid #94A3B8;background:#fff;cursor:pointer;color:#475569">VarDict 전체 보기 (de-novo)</button>'
+      + '</span>';
+
+    // Insert after review-head
+    var panel = document.querySelector('.review-panel');
+    var head = panel && panel.querySelector('.review-head');
+    if (head && head.nextSibling) {
+      panel.insertBefore(banner, head.nextSibling);
+    }
+  } else {
+    // Normal mode: show whitelist/blacklist controls
+    if (filterRow) filterRow.style.display = '';
+  }
+}
+
+/* Switch the reporter-mode review to full VarDict view */
+function openReviewVardict(orderId) {
+  var url = '/api/orders/' + orderId + '/vcf_data?mode=vardict';
+  apiFetch(url).then(function(r) {
+    if (!r.success) { showToast(r.error || 'VarDict 데이터를 불러올 수 없습니다.', 'error'); return; }
+    reviewAllData = r.data;
+    reviewColumns = r.columns;
+    reviewViewMode = '';
+    reviewLongitSummary = null;
+    var filterRow = document.getElementById('rvListFilterRow');
+    if (filterRow) filterRow.style.display = '';
+    var banner = document.getElementById('reviewReporterBanner');
+    if (banner) banner.remove();
+    document.getElementById('reviewCount').textContent = r.total + ' variants (VarDict)';
+    clearReviewFilters();
+    buildReviewHeader();
+    populateReviewDropdowns();
+    applyReviewFilters();
+  }).catch(function() { showToast('VarDict 데이터를 불러올 수 없습니다.', 'error'); });
 }
 
 function clearReviewFilters() {
@@ -5319,8 +5402,9 @@ function renderReviewTable() {
   var tbody = document.getElementById('reviewTableBody');
   var total = reviewAllData.length;
   var filtered = reviewFilteredData.length;
-  document.getElementById('reviewCount').textContent = total + ' variants';
-  document.getElementById('reviewFilteredCount').textContent = filtered + ' / ' + total + ' variants';
+  var unitLabel = reviewViewMode === 'reporters' ? ' reporters' : ' variants';
+  document.getElementById('reviewCount').textContent = total + unitLabel;
+  document.getElementById('reviewFilteredCount').textContent = filtered + ' / ' + total + unitLabel;
 
   if (filtered === 0) {
     tbody.innerHTML = '<tr><td colspan="' + reviewColumns.length + '" class="empty-state"><p>조건에 맞는 변이가 없습니다.</p></td></tr>';
