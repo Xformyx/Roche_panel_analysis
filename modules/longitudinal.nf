@@ -15,17 +15,26 @@ process LONGITUDINAL_ANALYSIS {
     script:
     """
     # ucsc.hg38.primary.fasta includes decoy/EBV contigs (chrUn_KN707xxx_decoy, chrEBV, …)
-    # that are absent from ${bsgenome}.  ctDNAtools::test_ctDNA asserts that every
-    # chromosome in the BAM header exists in the BSgenome reference, so we first
-    # subset the BAM to only chromosomes that are present in both.
+    # that are absent from ${bsgenome}.  ctDNAtools::test_ctDNA reads chromosome names from
+    # the BAM *header* (@SQ lines), so we must strip those entries too — not just the reads.
     Rscript -e "library('${bsgenome}', character.only=TRUE); write(as.character(GenomeInfoDb::seqnames(get('${bsgenome}'))), stdout())" \
         > bsgenome_chrs.txt
 
-    samtools view -H ${followup_bam} | \
-        grep '^@SQ' | awk -F'\\t' '{print \$2}' | cut -d: -f2 > bam_header_chrs.txt
+    keep_chrs=\$(samtools view -H ${followup_bam} | \
+        grep '^@SQ' | awk -F'\\t' '{print \$2}' | cut -d: -f2 | \
+        grep -Fxf bsgenome_chrs.txt | tr '\\n' ' ')
 
-    keep_chrs=\$(grep -Fxf bsgenome_chrs.txt bam_header_chrs.txt | tr '\\n' ' ')
-    samtools view -b ${followup_bam} \$keep_chrs > analysis.bam
+    # Step 1: extract only reads aligned to kept chromosomes
+    samtools view -b ${followup_bam} \$keep_chrs > reads_only.bam
+
+    # Step 2: rebuild header retaining only the matching @SQ lines
+    samtools view -H ${followup_bam} | \
+        awk 'BEGIN{while((getline line < "bsgenome_chrs.txt") > 0) keep[line]=1}
+             /^@SQ/{split(\$2,a,":"); if(a[2] in keep) print; next}
+             {print}' > filtered_header.sam
+
+    # Step 3: apply the stripped header so the BAM contains no decoy @SQ entries
+    samtools reheader filtered_header.sam reads_only.bam > analysis.bam
     samtools index analysis.bam
 
     Rscript \${KAPA_NHL_R}/longitudinal_analysis.R \
