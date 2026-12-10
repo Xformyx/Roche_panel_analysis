@@ -5144,7 +5144,7 @@ function _applyReviewViewMode(orderId, apiResp) {
       + '<span>Reporter: <strong>' + escapeHtml(s.n_mutations || '-') + '</strong></span>'
       + '<span>Alt Read 존재: <strong>' + escapeHtml(s.n_nonzero_alt || '-') + '</strong></span>'
       + '<span style="margin-left:auto">'
-      + '<button onclick="openReviewVardict(' + JSON.stringify(orderId) + ')" style="font-size:.73rem;padding:3px 10px;border-radius:5px;border:1px solid #94A3B8;background:#fff;cursor:pointer;color:#475569">VarDict 전체 보기 (de-novo)</button>'
+      + '<button onclick="openReviewVardict(\'' + escapeHtml(orderId) + '\')" style="font-size:.73rem;padding:3px 10px;border-radius:5px;border:1px solid #94A3B8;background:#fff;cursor:pointer;color:#475569">전체 Variant 보기</button>'
       + '</span>';
 
     // Insert after review-head
@@ -5328,7 +5328,8 @@ function liftoverFor(row) {
 
 function buildReviewHeader() {
   var headRow = document.getElementById('reviewTableHead');
-  var html = '<th style="width:32px;padding:4px 2px" title="Whitelist / On-hold 상태"></th>';
+  var html = '<th style="width:28px;min-width:28px;text-align:center;padding:4px 2px;color:var(--text-muted);font-weight:400">#</th>';
+  html += '<th style="width:32px;padding:4px 2px" title="Whitelist / On-hold 상태"></th>';
   reviewColumns.forEach(function(c) {
     var label = colLabels[c] || c;
     html += '<th data-col="' + c + '" onclick="sortReview(\'' + c + '\')">' + label + '<span class="sort-arrow" id="rv-sort-' + c + '"></span></th>';
@@ -5483,6 +5484,8 @@ function renderReviewTable() {
     else if (listTag === 'onhold') rowClass += ' vl-row-onhold';
     else if (listTag === 'blacklist') rowClass += ' vl-row-blacklist';
     html += '<tr class="' + rowClass + '" data-idx="' + idx + '" data-chrom="' + chromHg38 + '" data-pos="' + posHg38 + '" onclick="onVariantRowClick(this)">';
+    // Row number cell
+    html += '<td style="text-align:center;color:var(--text-muted);font-size:.72rem;min-width:28px;width:28px;padding:4px 2px;user-select:none">' + (idx + 1) + '</td>';
     // Leading list-badge cell (always present for alignment)
     var badgeHtml = '';
     if (listTag === 'whitelist') badgeHtml = '<span class="vl-badge vl-badge-whitelist" title="Whitelist">WL</span>';
@@ -8687,12 +8690,12 @@ function setLongitView(mode) {
     if (longitCurrentData) renderLongitResult(longitCurrentData);
     return;
   }
-  // VarDict view: open the full-featured Variant Review modal in VarDict mode.
-  // The Review modal has proper horizontal scrolling, column filters, IGV, etc.
+  // VarDict view: close Longitudinal modal, open full-featured Variant Review modal.
   if (longitCurrentOrderId) {
+    closeLongit();
     openReviewVardict(longitCurrentOrderId);
   }
-  // Reset toggle back to reporters immediately (vardict is in Review modal now)
+  // Reset toggle back to reporters (vardict is now in Review modal)
   longitViewMode = 'reporters';
   _longitSetToggle('reporters');
 }
