@@ -5219,22 +5219,25 @@ function openReviewVardict(orderId) {
     var oldBanner = document.getElementById('reviewReporterBanner');
     if (oldBanner) oldBanner.remove();
     // If this order has reporters, show a "← Reporter 보기" toggle banner
-    if (reviewHasReporters) {
+    // Show VarDict banner if: came from Reporter view OR came from Longitudinal modal
+    var fromLongit = (reviewFromLongitOrderId === orderId);
+    if (reviewHasReporters || fromLongit) {
       var vardictBanner = document.createElement('div');
       vardictBanner.id = 'reviewReporterBanner';
-      vardictBanner.style.cssText = 'display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:8px 20px;background:#EFF6FF;border-bottom:1px solid #BFDBFE;font-size:.8rem';
-      var backBtnHtml = '';
-      if (reviewFromLongitOrderId === orderId) {
-        backBtnHtml = '<button onclick="closeReview();openLongit(\'' + escapeHtml(orderId) + '\')" '
+      vardictBanner.style.cssText = 'display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 20px;background:#EFF6FF;border-bottom:1px solid #BFDBFE;font-size:.8rem';
+      var backBtnsHtml = '';
+      if (reviewHasReporters) {
+        backBtnsHtml += '<button onclick="openReview(\'' + escapeHtml(orderId) + '\')" '
+          + 'style="font-size:.73rem;padding:3px 10px;border-radius:5px;border:1px solid #15803D;background:#F0FDF4;cursor:pointer;color:#15803D;font-weight:600">← Reporter 보기</button>';
+      }
+      if (fromLongit) {
+        backBtnsHtml += '<button onclick="closeReview();openLongit(\'' + escapeHtml(orderId) + '\')" '
           + 'style="font-size:.73rem;padding:3px 10px;border-radius:5px;border:1px solid #7C3AED;background:#F5F3FF;cursor:pointer;color:#6D28D9;font-weight:600">← Longitudinal 결과로</button>';
       }
       vardictBanner.innerHTML =
         '<span style="font-weight:700;color:#1D4ED8">🔬 전체 Variant 보기 (VarDict de-novo)</span>'
         + '<span style="color:var(--text-muted)">총 ' + (r.total || r.data.length) + '개</span>'
-        + '<span style="margin-left:auto;display:flex;gap:6px;align-items:center">'
-        + '<button onclick="openReview(\'' + escapeHtml(orderId) + '\')" style="font-size:.73rem;padding:3px 10px;border-radius:5px;border:1px solid #15803D;background:#F0FDF4;cursor:pointer;color:#15803D;font-weight:600">← Selected Reporter 보기</button>'
-        + backBtnHtml
-        + '</span>';
+        + '<span style="margin-left:auto;display:flex;gap:6px;align-items:center">' + backBtnsHtml + '</span>';
       var panel = document.querySelector('.review-panel');
       var head = panel && panel.querySelector('.review-head');
       if (head && head.nextSibling) {
