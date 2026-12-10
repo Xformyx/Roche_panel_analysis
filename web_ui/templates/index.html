@@ -3897,7 +3897,14 @@ function _caseOrderLogHint(orderId) {
 }
 
 function _caseCardDirectClick(order) {
-  return 'openCaseOrderDirect(' + JSON.stringify(order.id) + ',' + JSON.stringify(order.status||'') + ',' + (order.has_vcf?1:0) + ',' + (order.has_qc?1:0) + ',' + JSON.stringify(order.order_type||'') + ',' + JSON.stringify(order.panel_type||'') + ')';
+  // Use single-quoted strings so they nest safely inside a double-quoted HTML onclick attribute
+  return 'openCaseOrderDirect(\''
+    + escapeHtml(order.id||'') + '\',\''
+    + escapeHtml(order.status||'') + '\','
+    + (order.has_vcf ? 1 : 0) + ','
+    + (order.has_qc  ? 1 : 0) + ',\''
+    + escapeHtml(order.order_type||'') + '\',\''
+    + escapeHtml(order.panel_type||'') + '\')';
 }
 
 function _referenceCard(title, order, role, caseId) {
@@ -4291,7 +4298,14 @@ function renderOrderTable() {
     var actions = buildActionButtons(o);
     var resultIcons = buildResultIcons(o);
     var rowClass = 'order-row' + (selectedLogOrderId === o.id ? ' selected' : '');
-    var rowClick = 'openOrderDirect(' + JSON.stringify(o.id) + ',' + JSON.stringify(o.sample_name||'') + ',' + JSON.stringify(o.status||'') + ',' + (o.has_vcf?1:0) + ',' + (o.has_qc?1:0) + ',' + JSON.stringify(o.order_type||'') + ',' + JSON.stringify(o.panel_type||'') + ')';
+    var rowClick = 'openOrderDirect(\''
+      + escapeHtml(o.id||'') + '\',\''
+      + escapeHtml(o.sample_name||'') + '\',\''
+      + escapeHtml(o.status||'') + '\','
+      + (o.has_vcf ? 1 : 0) + ','
+      + (o.has_qc  ? 1 : 0) + ',\''
+      + escapeHtml(o.order_type||'') + '\',\''
+      + escapeHtml(o.panel_type||'') + '\')';
     var typeBadge = '';
     if (o.order_type === 'longitudinal') typeBadge = '<span class="badge-type badge-type-longitudinal">L</span>';
     var svc = getServiceById(o.service_id || 'lymphoma');
