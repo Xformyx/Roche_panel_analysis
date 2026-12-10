@@ -2525,8 +2525,9 @@ tbody tr:hover{background:#F8FAFC}
             Reporters (185)
           </button>
           <button id="longitBtnVardict" onclick="setLongitView('vardict')"
-            style="padding:4px 10px;background:transparent;color:var(--text-muted);border:none;cursor:pointer">
-            전체 Variant
+            style="padding:4px 10px;background:transparent;color:var(--text-muted);border:none;cursor:pointer"
+            title="Followup 샘플의 de-novo VarDict 전체 결과를 Review 창에서 열기">
+            전체 Variant ↗
           </button>
         </div>
         <button class="modal-close" onclick="closeLongit()">
@@ -5027,7 +5028,8 @@ var colLabels = {
   BASELINE_AF:'Baseline AF', BASELINE_ALT:'Baseline Alt', BASELINE_DP:'Baseline DP',
   GERMLINE_AF:'Germline AF', GERMLINE_STATUS:'Germline Status',
   FOLLOWUP_ALT:'FU Alt Reads', FOLLOWUP_DP:'FU Depth',
-  BLOCKLIST_STATUS:'Blocklist'
+  BLOCKLIST_STATUS:'Blocklist',
+  TRANSCRIPT:'Transcript', EFFECT:'Effect', IMPACT:'Impact'
 };
 
 var reviewViewMode = '';   // '' = normal VarDict, 'reporters' = longitudinal reporters
@@ -8654,7 +8656,7 @@ function closeLongit() {
   longitVardictCache = null;
 }
 
-/* Switch between Reporter and VarDict views inside the longit modal */
+/* Switch between Reporter and VarDict views */
 function setLongitView(mode) {
   longitViewMode = mode;
   _longitSetToggle(mode);
@@ -8663,18 +8665,14 @@ function setLongitView(mode) {
     if (longitCurrentData) renderLongitResult(longitCurrentData);
     return;
   }
-  // VarDict view
-  if (longitVardictCache) {
-    _renderLongitVardictView(longitVardictCache);
-    return;
+  // VarDict view: open the full-featured Variant Review modal in VarDict mode.
+  // The Review modal has proper horizontal scrolling, column filters, IGV, etc.
+  if (longitCurrentOrderId) {
+    openReviewVardict(longitCurrentOrderId);
   }
-  document.getElementById('longitBody').innerHTML =
-    '<p style="text-align:center;color:var(--text-muted);padding:40px">VarDict 데이터를 불러오는 중...</p>';
-  apiFetch('/api/orders/' + longitCurrentOrderId + '/vcf_data?mode=vardict').then(function(r) {
-    if (!r.success) { showToast('VarDict 데이터를 불러올 수 없습니다.', 'error'); setLongitView('reporters'); return; }
-    longitVardictCache = r;
-    _renderLongitVardictView(r);
-  }).catch(function() { showToast('VarDict 데이터를 불러올 수 없습니다.', 'error'); setLongitView('reporters'); });
+  // Reset toggle back to reporters immediately (vardict is in Review modal now)
+  longitViewMode = 'reporters';
+  _longitSetToggle('reporters');
 }
 
 function _longitSetToggle(mode) {

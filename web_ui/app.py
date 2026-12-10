@@ -6089,8 +6089,62 @@ def api_vcf_data(order_id):
             # Fall through to VarDict view if reporters file doesn't exist yet
             pass
         else:
+            # ── Build annotation lookup from Baseline VCF ──────────────────────
+            ann_lookup = {}  # key="CHROM:POS:REF:ALT" → {GENE, TRANSCRIPT, EFFECT, IMPACT, HGVS_C, HGVS_P}
+            baseline_id = order.get("baseline_order_id", "")
+            if baseline_id:
+                try:
+                    b_row = db.execute("SELECT * FROM orders WHERE id=?", (baseline_id,)).fetchone()
+                    if b_row:
+                        b_order = dict_from_row(b_row)
+                        b_sample = b_order["sample_name"]
+                        b_vcf = _glob_in_order_results(
+                            b_order, os.path.join("**", f"{b_sample}*annotated*vcf.txt")
+                        )
+                        if b_vcf:
+                            def _parse_ann_simple(ann_str):
+                                if not ann_str or ann_str in ("NA", "."):
+                                    return "", "", "", "", "", ""
+                                entries = ann_str.split(",")
+                                chosen = entries[0]
+                                for entry in entries:
+                                    p = entry.split("|")
+                                    tx = p[6] if len(p) > 6 else ""
+                                    if tx.startswith("NM_"):
+                                        chosen = entry
+                                        break
+                                parts = chosen.split("|")
+                                effect     = parts[1]  if len(parts) > 1  else ""
+                                impact     = parts[2]  if len(parts) > 2  else ""
+                                gene       = parts[3]  if len(parts) > 3  else ""
+                                transcript = parts[6]  if len(parts) > 6  else ""
+                                hgvs_c     = parts[9]  if len(parts) > 9  else ""
+                                hgvs_p     = parts[10] if len(parts) > 10 else ""
+                                return gene, effect, impact, transcript, hgvs_c, hgvs_p
+
+                            with open(b_vcf[0], "r", errors="replace") as _bf:
+                                _bh = _bf.readline().rstrip("\n").split("\t")
+                                _bidx = {c: i for i, c in enumerate(_bh)}
+                                for _bl in _bf:
+                                    _bv = _bl.rstrip("\n").split("\t")
+                                    _bchrom = _bv[_bidx.get("CHROM", 0)]
+                                    _bpos   = _bv[_bidx.get("POS",   1)]
+                                    _bref   = _bv[_bidx.get("REF",   2)]
+                                    _balt   = _bv[_bidx.get("ALT",   3)]
+                                    _bann   = _bv[_bidx["ANN"]] if "ANN" in _bidx else ""
+                                    _bkey   = f"{_bchrom}:{_bpos}:{_bref}:{_balt}"
+                                    g, eff, imp, tx, hc, hp = _parse_ann_simple(_bann)
+                                    ann_lookup[_bkey] = {
+                                        "GENE": g, "TRANSCRIPT": tx,
+                                        "EFFECT": eff, "IMPACT": imp,
+                                        "HGVS_C": hc, "HGVS_P": hp,
+                                    }
+                except Exception:
+                    pass  # annotation lookup is best-effort
+
             reporter_cols = [
                 "CHROM", "POS", "REF", "ALT",
+                "GENE", "TRANSCRIPT", "EFFECT", "HGVS_C", "HGVS_P",
                 "BASELINE_AF", "BASELINE_ALT", "BASELINE_DP",
                 "GERMLINE_AF", "GERMLINE_STATUS",
                 "AF",           # = followup_af  (re-uses existing AF filter)
@@ -6113,11 +6167,18 @@ def api_vcf_data(order_id):
                 with open(rep_cands[0], "r", errors="replace") as fh:
                     reader = csv.DictReader(fh, delimiter="\t")
                     for r in reader:
+                        ann_key = f"{r.get('CHROM','')}:{r.get('POS','')}:{r.get('REF','')}:{r.get('ALT','')}"
+                        ann = ann_lookup.get(ann_key, {})
                         rec = {
                             "CHROM":            r.get("CHROM", ""),
                             "POS":              r.get("POS", ""),
                             "REF":              r.get("REF", ""),
                             "ALT":              r.get("ALT", ""),
+                            "GENE":             ann.get("GENE", ""),
+                            "TRANSCRIPT":       ann.get("TRANSCRIPT", ""),
+                            "EFFECT":           ann.get("EFFECT", ""),
+                            "HGVS_C":           ann.get("HGVS_C", ""),
+                            "HGVS_P":           ann.get("HGVS_P", ""),
                             "BASELINE_AF":      r.get("baseline_af", ""),
                             "BASELINE_ALT":     r.get("baseline_alt", ""),
                             "BASELINE_DP":      str(int(float(r.get("baseline_ref","0") or 0)
