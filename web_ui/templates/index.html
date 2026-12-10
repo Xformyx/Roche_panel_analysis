@@ -2548,6 +2548,14 @@ tbody tr:hover{background:#F8FAFC}
   </div>
 </div>
 
+<!-- ===== LONGIT EVIDENCE POPUP ===== -->
+<div id="longitEvidenceOverlay" style="display:none;position:fixed;inset:0;z-index:3100;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center">
+  <div id="longitEvidenceBox" style="background:#fff;border-radius:12px;box-shadow:0 8px 40px rgba(0,0,0,.18);width:min(560px,95vw);max-height:90vh;overflow:auto;padding:22px 24px;position:relative">
+    <button onclick="closeLongitEvidence()" style="position:absolute;top:12px;right:14px;background:none;border:none;cursor:pointer;font-size:1.3rem;color:var(--text-muted)">✕</button>
+    <div id="longitEvidenceContent"></div>
+  </div>
+</div>
+
 <!-- ===== CONFIRM DIALOG ===== -->
 <div class="confirm-overlay" id="confirmDialog">
   <div class="confirm-box">
@@ -2583,6 +2591,7 @@ var longitSortCol          = null;   // current sort column key
 var longitSortDir          = 1;      // 1 = asc, -1 = desc
 var longitViewMode         = 'reporters'; // 'reporters' | 'vardict'
 var longitVardictCache     = null;   // cached vardict data to avoid re-fetching
+var reviewFromLongitOrderId = null; // set when VarDict opened FROM Longitudinal modal → enables back button
 // ──────────────────────────────────────────────────────────────────────────
 var igvEnabled = true;
 var igvPanelOn = false;   // IGV panel off by default; toggled by user
@@ -5119,6 +5128,7 @@ function closeReview() {
   reviewViewMode = '';
   reviewLongitSummary = null;
   reviewHasReporters = false;
+  reviewFromLongitOrderId = null;
   // Remove any reporter summary banner
   var banner = document.getElementById('reviewReporterBanner');
   if (banner) banner.remove();
@@ -5147,9 +5157,11 @@ function _applyReviewViewMode(orderId, apiResp) {
     var banner = document.createElement('div');
     banner.id = 'reviewReporterBanner';
     banner.style.cssText = 'display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:8px 20px;background:#F0FDF4;border-bottom:1px solid #BBF7D0;font-size:.8rem';
+    var summJsonStr = encodeURIComponent(JSON.stringify(s));
     banner.innerHTML =
       '<span style="font-weight:700;color:#15803D">📊 Selected Reporter 보기</span>'
-      + '<span>판정: <strong style="color:' + decColor + '">' + escapeHtml(decLabel) + '</strong></span>'
+      + '<span>판정: <strong style="color:' + decColor + ';cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px" '
+      +   'title="클릭하면 판정 근거 상세보기" onclick="showLongitEvidence(decodeURIComponent(\'' + summJsonStr + '\'))">' + escapeHtml(decLabel) + ' ⓘ</strong></span>'
       + '<span>p-value: <strong>' + escapeHtml(pval) + '</strong></span>'
       + '<span>Reporter: <strong>' + escapeHtml(s.n_mutations || '-') + '</strong></span>'
       + '<span>Alt Read 존재: <strong>' + escapeHtml(s.n_nonzero_alt || '-') + '</strong></span>'
@@ -5211,11 +5223,17 @@ function openReviewVardict(orderId) {
       var vardictBanner = document.createElement('div');
       vardictBanner.id = 'reviewReporterBanner';
       vardictBanner.style.cssText = 'display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:8px 20px;background:#EFF6FF;border-bottom:1px solid #BFDBFE;font-size:.8rem';
+      var backBtnHtml = '';
+      if (reviewFromLongitOrderId === orderId) {
+        backBtnHtml = '<button onclick="closeReview();openLongit(\'' + escapeHtml(orderId) + '\')" '
+          + 'style="font-size:.73rem;padding:3px 10px;border-radius:5px;border:1px solid #7C3AED;background:#F5F3FF;cursor:pointer;color:#6D28D9;font-weight:600">← Longitudinal 결과로</button>';
+      }
       vardictBanner.innerHTML =
         '<span style="font-weight:700;color:#1D4ED8">🔬 전체 Variant 보기 (VarDict de-novo)</span>'
         + '<span style="color:var(--text-muted)">총 ' + (r.total || r.data.length) + '개</span>'
-        + '<span style="margin-left:auto">'
+        + '<span style="margin-left:auto;display:flex;gap:6px;align-items:center">'
         + '<button onclick="openReview(\'' + escapeHtml(orderId) + '\')" style="font-size:.73rem;padding:3px 10px;border-radius:5px;border:1px solid #15803D;background:#F0FDF4;cursor:pointer;color:#15803D;font-weight:600">← Selected Reporter 보기</button>'
+        + backBtnHtml
         + '</span>';
       var panel = document.querySelector('.review-panel');
       var head = panel && panel.querySelector('.review-head');
@@ -8729,6 +8747,110 @@ function closeLongit() {
   longitVardictCache = null;
 }
 
+/* ── Longit Evidence Popup (판정 근거 팝업) ─────────────────────────── */
+function showLongitEvidence(summJson) {
+  var summ = summJson;
+  if (typeof summ === 'string') { try { summ = JSON.parse(summ); } catch(e) { return; } }
+  var decision   = (summ.decision || '').toLowerCase();
+  var isPos      = decision === 'positive';
+  var isNeg      = decision === 'negative';
+  var decColor   = isPos ? '#DC2626' : isNeg ? '#059669' : 'var(--text-muted)';
+  var decBg      = isPos ? '#FEF2F2' : isNeg ? '#F0FDF4' : 'var(--bg)';
+  var decBorder  = isPos ? '#FCA5A5' : isNeg ? '#86EFAC' : 'var(--border)';
+  var decIcon    = isPos ? '🔴' : isNeg ? '🟢' : '⚪';
+  var decLabel   = isPos ? '양성 (ctDNA 검출됨)' : isNeg ? '음성 (ctDNA 미검출)' : decision || '미결정';
+
+  var pvalRaw    = parseFloat(summ.pvalue || 0);
+  var pvalStr    = pvalRaw ? pvalRaw.toExponential(2) : '-';
+  var pvalThresh = parseFloat(summ._la_pvalue_threshold || 0.001);
+  var pvalPass   = pvalRaw && pvalRaw < pvalThresh;
+  var pvalColor  = pvalPass ? '#DC2626' : '#059669';
+
+  var nMut       = parseInt(summ.n_mutations || 0);
+  var nNonzero   = parseInt(summ.n_nonzero_alt || 0);
+  var totalAlt   = parseInt(summ.total_alt_reads || 0);
+  var bgRate     = parseFloat(summ.background_rate || 0);
+  var infReads   = parseInt(summ.informative_reads || 0);
+  var expectedAlt = bgRate && infReads ? Math.round(bgRate * infReads) : null;
+  var foldEnrich  = (expectedAlt && expectedAlt > 0) ? (totalAlt / expectedAlt) : null;
+  var detRate     = nMut > 0 ? (nNonzero / nMut * 100).toFixed(1) : '-';
+
+  var evidenceHtml = '';
+  if (expectedAlt !== null) {
+    var barMax = Math.max(totalAlt, expectedAlt) * 1.1;
+    var obsPct = Math.min(100, totalAlt / barMax * 100).toFixed(1);
+    var expPct = Math.min(100, expectedAlt / barMax * 100).toFixed(1);
+    var barObsColor = isPos ? '#EF4444' : '#10B981';
+    evidenceHtml =
+      '<div style="margin-top:12px;padding-top:12px;border-top:1px solid ' + decBorder + '">'
+      + '<div style="font-size:.7rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;margin-bottom:8px">판정 근거 — 관측 vs 기대 Alt Read 비교</div>'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:5px">'
+      +   '<span style="font-size:.72rem;width:90px;text-align:right;color:' + barObsColor + ';font-weight:700">관측 (실제)</span>'
+      +   '<div style="flex:1;background:#E5E7EB;border-radius:3px;height:16px;overflow:hidden">'
+      +     '<div style="width:' + obsPct + '%;height:100%;background:' + barObsColor + ';border-radius:3px"></div>'
+      +   '</div>'
+      +   '<span style="font-size:.82rem;font-weight:700;color:' + barObsColor + ';min-width:70px">' + totalAlt.toLocaleString() + ' reads</span>'
+      + '</div>'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">'
+      +   '<span style="font-size:.72rem;width:90px;text-align:right;color:#6B7280">기대 (배경잡음)</span>'
+      +   '<div style="flex:1;background:#E5E7EB;border-radius:3px;height:16px;overflow:hidden">'
+      +     '<div style="width:' + expPct + '%;height:100%;background:#9CA3AF;border-radius:3px"></div>'
+      +   '</div>'
+      +   '<span style="font-size:.82rem;color:#6B7280;min-width:70px">~' + expectedAlt.toLocaleString() + ' reads</span>'
+      + '</div>'
+      + '<div style="display:flex;gap:16px;flex-wrap:wrap;font-size:.72rem;color:var(--text-muted)">'
+      + (foldEnrich !== null ? '<span>배경 대비: <strong style="color:' + (foldEnrich > 3 ? '#DC2626':'#059669') + '">' + foldEnrich.toFixed(1) + '× 과잉 검출</strong></span>' : '')
+      + '<span>Background rate: <strong>' + (bgRate ? bgRate.toExponential(2) : '-') + '</strong></span>'
+      + '<span>Informative reads: <strong>' + (infReads ? infReads.toLocaleString() : '-') + '</strong></span>'
+      + '</div>'
+      + '</div>';
+  }
+
+  var reporterBarPct = nMut > 0 ? (nNonzero / nMut * 100).toFixed(1) : 0;
+  var reporterHtml =
+    '<div style="margin-top:12px;padding-top:12px;border-top:1px solid ' + decBorder + '">'
+    + '<div style="font-size:.7rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;margin-bottom:6px">Reporter 검출률</div>'
+    + '<div style="display:flex;align-items:center;gap:8px">'
+    +   '<div style="flex:1;background:#E5E7EB;border-radius:3px;height:12px;overflow:hidden">'
+    +     '<div style="width:' + reporterBarPct + '%;height:100%;background:' + (isPos ? '#EF4444' : '#10B981') + ';border-radius:3px"></div>'
+    +   '</div>'
+    +   '<span style="font-size:.82rem;font-weight:700;white-space:nowrap">'
+    +     nNonzero + ' / ' + nMut + '개 (' + detRate + '%)'
+    +   '</span>'
+    + '</div>'
+    + '<div style="font-size:.7rem;color:var(--text-muted);margin-top:3px">Followup에서 1개 이상 Alt read가 관측된 Reporter</div>'
+    + '</div>';
+
+  var pvalHtml =
+    '<div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px solid ' + decBorder + '">'
+    + '<span style="font-size:.7rem;font-weight:700;color:var(--text-muted);text-transform:uppercase">Monte Carlo p-value</span>'
+    + '<span style="font-size:1.1rem;font-weight:800;color:' + pvalColor + '">' + pvalStr + '</span>'
+    + '<span style="font-size:.8rem;color:var(--text-muted)">'
+    +   (pvalPass ? '&lt;&nbsp;' + pvalThresh + ' 임계값 → <strong style="color:#DC2626">양성</strong>'
+                 : '≥&nbsp;' + pvalThresh + ' 임계값 → <strong style="color:#059669">음성</strong>')
+    + '</span>'
+    + '<span style="margin-left:auto;font-size:.7rem;color:var(--text-muted)">n_sim=' + (summ._la_n_sim || 10000) + '</span>'
+    + '</div>';
+
+  var html =
+    '<div style="background:' + decBg + ';border:1px solid ' + decBorder + ';border-radius:8px;padding:14px 18px">'
+    + '<div style="font-size:1.2rem;font-weight:800;color:' + decColor + '">' + decIcon + ' ' + decLabel + '</div>'
+    + evidenceHtml + reporterHtml + pvalHtml
+    + '</div>';
+
+  document.getElementById('longitEvidenceContent').innerHTML = html;
+  var ov = document.getElementById('longitEvidenceOverlay');
+  ov.style.display = 'flex';
+}
+function closeLongitEvidence() {
+  document.getElementById('longitEvidenceOverlay').style.display = 'none';
+}
+// Close on backdrop click
+document.addEventListener('click', function(e) {
+  var ov = document.getElementById('longitEvidenceOverlay');
+  if (ov && ov.style.display === 'flex' && e.target === ov) closeLongitEvidence();
+});
+
 /* Switch between Reporter and VarDict views */
 function setLongitView(mode) {
   longitViewMode = mode;
@@ -8740,6 +8862,7 @@ function setLongitView(mode) {
   }
   // VarDict view: close Longitudinal modal, open full-featured Variant Review modal.
   if (longitCurrentOrderId) {
+    reviewFromLongitOrderId = longitCurrentOrderId;  // remember for back button
     closeLongit();
     openReviewVardict(longitCurrentOrderId);
   }
@@ -9014,6 +9137,7 @@ function renderLongitResult(d) {
   }
 
   html += '<div style="overflow:auto"><table><thead><tr>';
+  html += '<th style="width:28px;min-width:28px;text-align:center;padding:4px 2px;color:var(--text-muted);font-weight:400">#</th>';
   html += _thSort('Chr', 'chr');
   html += _thSort('Pos', 'pos');
   html += '<th>Ref</th><th>Alt</th>';
@@ -9026,10 +9150,11 @@ function renderLongitResult(d) {
   html += '</tr></thead><tbody>';
 
   if (variants.length === 0) {
-    html += '<tr><td colspan="' + colCount + '" class="empty-state"><p>변이가 없습니다.</p></td></tr>';
+    html += '<tr><td colspan="' + (colCount + 1) + '" class="empty-state"><p>변이가 없습니다.</p></td></tr>';
   } else {
-    variants.forEach(function(v) {
+    variants.forEach(function(v, vIdx) {
       html += '<tr>'
+        + '<td style="text-align:center;color:var(--text-muted);font-size:.72rem;min-width:28px;padding:4px 2px;user-select:none">' + (vIdx + 1) + '</td>'
         + '<td>' + escapeHtml(v.chr) + '</td>'
         + '<td>' + escapeHtml(v.posStr || String(v.pos)) + '</td>'
         + '<td>' + escapeHtml(v.ref) + '</td>'
