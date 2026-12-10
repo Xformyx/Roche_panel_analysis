@@ -825,8 +825,11 @@ tbody tr:hover{background:#F8FAFC}
     <div class="page" id="page-orders">
       <div id="serviceLandingView">
         <div class="service-landing-head">
-          <div><h2>분석할 패널을 선택하세요</h2><p>패널(서비스)을 선택하면 해당 오더 목록으로 이동하며, 새로운 오더를 생성하고 분석을 진행할 수 있습니다.</p></div>
-          <button class="btn btn-outline" onclick="openAllServicesList()">전체 목록</button>
+          <button class="btn btn-primary" onclick="openAllServicesList()" style="font-size:.85rem;padding:7px 18px;white-space:nowrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:15px;height:15px;margin-right:5px;vertical-align:middle"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+            전체 목록
+          </button>
+          <div style="flex:1"><h2>분석할 패널을 선택하세요</h2><p>패널(서비스)을 선택하면 해당 오더 목록으로 이동하며, 새로운 오더를 생성하고 분석을 진행할 수 있습니다.</p></div>
         </div>
         <div class="service-grid" id="serviceCardGrid">
           <div class="empty-state" style="grid-column:1/-1"><p>서비스를 불러오는 중...</p></div>
@@ -870,6 +873,10 @@ tbody tr:hover{background:#F8FAFC}
       <div id="orderListView" style="display:none">
       <div class="section">
         <div class="service-list-head">
+          <button class="btn btn-primary btn-sm" onclick="openAllServicesList()" style="font-size:.8rem;padding:5px 14px;white-space:nowrap" title="모든 서비스의 오더 전체 목록">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px;margin-right:4px;vertical-align:middle"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+            전체 목록
+          </button>
           <button class="btn btn-ghost btn-sm" onclick="showServiceLanding()">← 서비스 선택</button>
           <span class="service-context-badge" id="serviceContextBadge">전체 서비스</span>
           <h2 id="serviceListTitle">전체 오더</h2>
@@ -4465,7 +4472,8 @@ function buildActionButtons(order) {
 
   // Log button (always available when has_log or for non-registered orders)
   if (s !== 'registered') {
-    btns += '<button class="action-btn" data-tip="로그 보기" onclick="event.stopPropagation();toggleLog(\'' + id + '\',\'' + escapeHtml(order.sample_name||'') + '\',\'' + s + '\')">'
+    var logTip = (selectedLogOrderId === id) ? '로그 닫기' : '로그 보기';
+    btns += '<button class="action-btn" data-tip="' + logTip + '" data-log-btn="' + id + '" onclick="event.stopPropagation();toggleLog(\'' + id + '\',\'' + escapeHtml(order.sample_name||'') + '\',\'' + s + '\')">'
       + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></svg></button>';
   }
 
@@ -5033,6 +5041,7 @@ var colLabels = {
 
 var reviewViewMode = '';   // '' = normal VarDict, 'reporters' = longitudinal reporters
 var reviewLongitSummary = null;
+var reviewHasReporters = false;  // true when current order has reporter mode available
 
 // Chromosome → RefSeq NC accession (hg19/GRCh37) for HGVS.g in hg19 view
 var NC_HG19 = {
@@ -5109,6 +5118,7 @@ function closeReview() {
   reviewFilteredData = [];
   reviewViewMode = '';
   reviewLongitSummary = null;
+  reviewHasReporters = false;
   // Remove any reporter summary banner
   var banner = document.getElementById('reviewReporterBanner');
   if (banner) banner.remove();
@@ -5123,10 +5133,11 @@ function _applyReviewViewMode(orderId, apiResp) {
 
   var filterRow = document.getElementById('rvListFilterRow');
   if (apiResp.view_mode === 'reporters') {
+    reviewHasReporters = true;
     // Hide whitelist/blacklist quick-filter buttons (not applicable)
     if (filterRow) filterRow.style.display = 'none';
 
-    // Build summary banner
+    // Build summary banner (Reporter mode)
     var s = apiResp.longit_summary || {};
     var decision = (s.decision || '').toLowerCase();
     var decColor = decision === 'positive' ? '#EF4444' : decision === 'negative' ? '#10B981' : '#94A3B8';
@@ -5137,13 +5148,13 @@ function _applyReviewViewMode(orderId, apiResp) {
     banner.id = 'reviewReporterBanner';
     banner.style.cssText = 'display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:8px 20px;background:#F0FDF4;border-bottom:1px solid #BBF7D0;font-size:.8rem';
     banner.innerHTML =
-      '<span style="font-weight:700;color:#15803D">📊 Longitudinal Reporter 보기</span>'
+      '<span style="font-weight:700;color:#15803D">📊 Selected Reporter 보기</span>'
       + '<span>판정: <strong style="color:' + decColor + '">' + escapeHtml(decLabel) + '</strong></span>'
       + '<span>p-value: <strong>' + escapeHtml(pval) + '</strong></span>'
       + '<span>Reporter: <strong>' + escapeHtml(s.n_mutations || '-') + '</strong></span>'
       + '<span>Alt Read 존재: <strong>' + escapeHtml(s.n_nonzero_alt || '-') + '</strong></span>'
       + '<span style="margin-left:auto">'
-      + '<button onclick="openReviewVardict(\'' + escapeHtml(orderId) + '\')" style="font-size:.73rem;padding:3px 10px;border-radius:5px;border:1px solid #94A3B8;background:#fff;cursor:pointer;color:#475569">전체 Variant 보기</button>'
+      + '<button onclick="openReviewVardict(\'' + escapeHtml(orderId) + '\')" style="font-size:.73rem;padding:3px 10px;border-radius:5px;border:1px solid #6366F1;background:#EEF2FF;cursor:pointer;color:#4338CA;font-weight:600">전체 Variant 보기 ↓</button>'
       + '</span>';
 
     // Insert after review-head
@@ -5153,7 +5164,7 @@ function _applyReviewViewMode(orderId, apiResp) {
       panel.insertBefore(banner, head.nextSibling);
     }
   } else {
-    // Normal mode: show whitelist/blacklist controls
+    // Normal VarDict mode: show whitelist/blacklist controls
     if (filterRow) filterRow.style.display = '';
   }
 }
@@ -5192,8 +5203,26 @@ function openReviewVardict(orderId) {
     };
     var filterRow = document.getElementById('rvListFilterRow');
     if (filterRow) filterRow.style.display = '';
-    var banner = document.getElementById('reviewReporterBanner');
-    if (banner) banner.remove();
+    // Remove old banner
+    var oldBanner = document.getElementById('reviewReporterBanner');
+    if (oldBanner) oldBanner.remove();
+    // If this order has reporters, show a "← Reporter 보기" toggle banner
+    if (reviewHasReporters) {
+      var vardictBanner = document.createElement('div');
+      vardictBanner.id = 'reviewReporterBanner';
+      vardictBanner.style.cssText = 'display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:8px 20px;background:#EFF6FF;border-bottom:1px solid #BFDBFE;font-size:.8rem';
+      vardictBanner.innerHTML =
+        '<span style="font-weight:700;color:#1D4ED8">🔬 전체 Variant 보기 (VarDict de-novo)</span>'
+        + '<span style="color:var(--text-muted)">총 ' + (r.total || r.data.length) + '개</span>'
+        + '<span style="margin-left:auto">'
+        + '<button onclick="openReview(\'' + escapeHtml(orderId) + '\')" style="font-size:.73rem;padding:3px 10px;border-radius:5px;border:1px solid #15803D;background:#F0FDF4;cursor:pointer;color:#15803D;font-weight:600">← Selected Reporter 보기</button>'
+        + '</span>';
+      var panel = document.querySelector('.review-panel');
+      var head = panel && panel.querySelector('.review-head');
+      if (head && head.nextSibling) {
+        panel.insertBefore(vardictBanner, head.nextSibling);
+      }
+    }
     clearReviewFilters();
     buildReviewHeader();
     populateReviewDropdowns();
@@ -7246,6 +7275,11 @@ function toggleLog(orderId, sampleName, status) {
     closeLogPanel();
     return;
   }
+  // Reset prev log button tooltip
+  if (selectedLogOrderId) {
+    var prevBtn = document.querySelector('[data-log-btn="' + selectedLogOrderId + '"]');
+    if (prevBtn) prevBtn.setAttribute('data-tip', '로그 보기');
+  }
   selectedLogOrderId = orderId;
   selectedLogSample = sampleName;
   var subEl = document.getElementById('orderInfoSampleLabel');
@@ -7255,11 +7289,21 @@ function toggleLog(orderId, sampleName, status) {
   document.getElementById('logBody').textContent = '';
   document.getElementById('logPanel').classList.add('open');
 
+  // Update log button tooltip → "로그 닫기"
+  var logBtn = document.querySelector('[data-log-btn="' + orderId + '"]');
+  if (logBtn) logBtn.setAttribute('data-tip', '로그 닫기');
+
   document.querySelectorAll('.order-row').forEach(function(r) { r.classList.remove('selected'); });
   var row = document.querySelector('tr[data-id="' + orderId + '"]');
   if (row) row.classList.add('selected');
 
   loadLog(orderId);
+
+  // Auto-scroll to log panel
+  setTimeout(function() {
+    var panel = document.getElementById('logPanel');
+    if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, 150);
 
   // Use live status from cachedOrders; fall back to passed-in value if not cached yet
   var currentStatus = _getOrderStatus(orderId) || status;
@@ -7451,6 +7495,11 @@ function saveCaseOwner(caseId) {
 }
 
 function closeLogPanel() {
+  // Reset any "로그 닫기" tooltip back to "로그 보기"
+  if (selectedLogOrderId) {
+    var logBtn = document.querySelector('[data-log-btn="' + selectedLogOrderId + '"]');
+    if (logBtn) logBtn.setAttribute('data-tip', '로그 보기');
+  }
   selectedLogOrderId = null;
   selectedLogSample = null;
   orderOwnerLoadedFor = null;
