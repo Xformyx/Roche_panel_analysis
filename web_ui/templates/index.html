@@ -4389,14 +4389,13 @@ function openOrderDirect(orderId, sampleName, status, hasVcf, hasQc, orderType, 
     toggleLog(orderId, sampleName, status);
     return;
   }
-  if (orderType === 'longitudinal' && status === 'completed') {
-    openLongit(orderId);
-    return;
-  }
+  // RNA panel
   if (panelType === 'rna' && status === 'completed') {
     if (typeof openRnaReview === 'function') openRnaReview(orderId);
     return;
   }
+  // Always open Variant Review modal (same as 돋보기) when VCF exists
+  // — Longitudinal modal is accessible via the dedicated 📈 button in actions column
   if (hasVcf) { openReview(orderId); return; }
   if (hasQc)  { openQC(orderId);     return; }
   // No result available — show log
