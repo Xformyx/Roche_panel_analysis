@@ -5161,6 +5161,23 @@ function _applyReviewViewMode(orderId, apiResp) {
 
 /* Switch the reporter-mode review to full VarDict view */
 function openReviewVardict(orderId) {
+  // Open the Review modal if not already open (called from Longitudinal modal)
+  var overlay = document.getElementById('reviewOverlay');
+  if (!overlay.classList.contains('open')) {
+    overlay.classList.add('open');
+    clearReviewFilters();
+    igvPanelOn = false;
+    var igvBtn = document.getElementById('igvToggleBtn');
+    if (igvBtn) { igvBtn.textContent = 'IGV OFF'; igvBtn.style.color = 'var(--text-muted)'; igvBtn.style.borderColor = 'var(--border)'; }
+    setupReviewIgvPane(orderId);
+    reviewLiftoverByKey = {};
+    reviewLiftoverPending = null;
+    reviewListFilter = '';
+    setRvListFilter('');
+  }
+  document.getElementById('reviewTableBody').innerHTML =
+    '<tr><td colspan="24" class="empty-state"><p>VarDict 데이터를 불러오는 중...</p></td></tr>';
+
   var url = '/api/orders/' + orderId + '/vcf_data?mode=vardict';
   apiFetch(url).then(function(r) {
     if (!r.success) { showToast(r.error || 'VarDict 데이터를 불러올 수 없습니다.', 'error'); return; }
@@ -5168,11 +5185,16 @@ function openReviewVardict(orderId) {
     reviewColumns = r.columns;
     reviewViewMode = '';
     reviewLongitSummary = null;
+    reviewOrderId = orderId;
+    initReviewAssemblyForOrder(r.reference || 'hg38');
+    document.getElementById('reviewTitle').textContent = (r.order_name || r.sample_name) + ' — VarDict 전체';
+    document.getElementById('reviewDlBtn').onclick = function() {
+      window.open('/api/orders/' + orderId + '/download/txt', '_blank');
+    };
     var filterRow = document.getElementById('rvListFilterRow');
     if (filterRow) filterRow.style.display = '';
     var banner = document.getElementById('reviewReporterBanner');
     if (banner) banner.remove();
-    document.getElementById('reviewCount').textContent = r.total + ' variants (VarDict)';
     clearReviewFilters();
     buildReviewHeader();
     populateReviewDropdowns();
