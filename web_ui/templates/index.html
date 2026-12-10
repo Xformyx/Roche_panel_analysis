@@ -2732,6 +2732,7 @@ function filterOrdersByStatus(status) {
 }
 
 function openSpecificOrderLog(orderId, sampleName, status) {
+  // Dashboard 최근활동 클릭: 전체목록으로 이동 후 해당 행 하이라이트 (로그 자동오픈 없음)
   navigateTo('orders', true);
   currentOrderFilter = '';
   document.querySelectorAll('.filter-btn[data-status]').forEach(function(b) {
@@ -2739,11 +2740,17 @@ function openSpecificOrderLog(orderId, sampleName, status) {
   });
   function reveal() {
     openAllServicesList();
-    toggleLog(orderId, sampleName || '', status || '');
+    // 하이라이트를 위해 selectedLogOrderId 설정 (로그 패널은 열지 않음)
+    selectedLogOrderId = orderId;
+    selectedLogSample  = sampleName || '';
+    // 테이블 렌더링 후 해당 행으로 스크롤
     setTimeout(function() {
-      var panel = document.getElementById('logPanel');
-      if (panel) panel.scrollIntoView({ behavior:'smooth', block:'start' });
-    }, 120);
+      var row = document.querySelector('tr[data-id="' + orderId + '"]');
+      if (row) {
+        row.classList.add('selected');
+        row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 250);
   }
   if (serviceCatalog.length) reveal();
   else loadServices().then(reveal);
