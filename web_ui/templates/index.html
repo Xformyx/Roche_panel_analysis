@@ -5159,14 +5159,14 @@ function _applyReviewViewMode(orderId, apiResp) {
     banner.style.cssText = 'display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:8px 20px;background:#F0FDF4;border-bottom:1px solid #BBF7D0;font-size:.8rem';
     var summJsonStr = encodeURIComponent(JSON.stringify(s));
     banner.innerHTML =
-      '<span style="font-weight:700;color:#15803D">📊 Selected Reporter 보기</span>'
+      '<span style="font-weight:700;color:#15803D">📊 Reporter Variant 보기</span>'
       + '<span>판정: <strong style="color:' + decColor + ';cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px" '
       +   'title="클릭하면 판정 근거 상세보기" onclick="showLongitEvidence(decodeURIComponent(\'' + summJsonStr + '\'))">' + escapeHtml(decLabel) + ' ⓘ</strong></span>'
       + '<span>p-value: <strong>' + escapeHtml(pval) + '</strong></span>'
       + '<span>Reporter: <strong>' + escapeHtml(s.n_mutations || '-') + '</strong></span>'
       + '<span>Alt Read 존재: <strong>' + escapeHtml(s.n_nonzero_alt || '-') + '</strong></span>'
       + '<span style="margin-left:auto">'
-      + '<button onclick="openReviewVardict(\'' + escapeHtml(orderId) + '\')" style="font-size:.73rem;padding:3px 10px;border-radius:5px;border:1px solid #6366F1;background:#EEF2FF;cursor:pointer;color:#4338CA;font-weight:600">전체 Variant 보기 ↓</button>'
+      + '<button onclick="openReviewVardict(\'' + escapeHtml(orderId) + '\')" style="font-size:.73rem;padding:3px 10px;border-radius:5px;border:1px solid #6366F1;background:#EEF2FF;cursor:pointer;color:#4338CA;font-weight:600">전체 Variant 보기</button>'
       + '</span>';
 
     // Insert after review-head
@@ -5228,11 +5228,11 @@ function openReviewVardict(orderId) {
       var backBtnsHtml = '';
       if (reviewHasReporters) {
         backBtnsHtml += '<button onclick="openReview(\'' + escapeHtml(orderId) + '\')" '
-          + 'style="font-size:.73rem;padding:3px 10px;border-radius:5px;border:1px solid #15803D;background:#F0FDF4;cursor:pointer;color:#15803D;font-weight:600">← Reporter 보기</button>';
+          + 'style="font-size:.73rem;padding:3px 10px;border-radius:5px;border:1px solid #15803D;background:#F0FDF4;cursor:pointer;color:#15803D;font-weight:600">← Reporter Variant 보기</button>';
       }
       if (fromLongit) {
         backBtnsHtml += '<button onclick="closeReview();openLongit(\'' + escapeHtml(orderId) + '\')" '
-          + 'style="font-size:.73rem;padding:3px 10px;border-radius:5px;border:1px solid #7C3AED;background:#F5F3FF;cursor:pointer;color:#6D28D9;font-weight:600">← Longitudinal 결과로</button>';
+          + 'style="font-size:.73rem;padding:3px 10px;border-radius:5px;border:1px solid #7C3AED;background:#F5F3FF;cursor:pointer;color:#6D28D9;font-weight:600">← Reporter Variant 보기</button>';
       }
       vardictBanner.innerHTML =
         '<span style="font-weight:700;color:#1D4ED8">🔬 전체 Variant 보기 (VarDict de-novo)</span>'
